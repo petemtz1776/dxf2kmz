@@ -1,0 +1,290 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PETES DFX TO KML / KMZ </title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/dist/dxf-parser.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>:root{--bg:#0b1220;--panel:#121c2d;--text:#e8eef8;--muted:#9db0c9;--line:#263852;--accent:#43a5ff;--green:#45c58a;--yellow:#ffd166}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,Segoe UI,Arial}header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{margin:0;font-size:21px}header p{margin:4px 0;color:var(--muted)}.tag{border:1px solid #36506e;border-radius:30px;padding:6px 11px;color:#b9d9ff}.main-layout{display:grid;grid-template-rows:auto minmax(500px,1fr);gap:12px;padding:12px;max-width:1800px;margin:0 auto;min-height:calc(100vh - 86px)}
+.controls-shell,.maps-shell{min-width:0;padding:12px}
+.section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.section-heading h2{font-size:16px;margin:0 0 3px}.section-heading p{margin:0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+.tab-button{background:#1a2a40;color:var(--muted);border:1px solid #30445f;border-radius:8px;padding:9px 13px;font:600 13px system-ui;cursor:pointer}
+.tab-button:hover{border-color:var(--accent);color:var(--text)}
+.tab-button.active{background:#173b5d;color:#fff;border-color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+.tab-pane{display:none;min-width:0}.tab-pane.active{display:block}
+.controls-content{min-height:230px}.control-pane>.panel{padding:12px}
+.maps-shell{display:flex;flex-direction:column;min-height:500px}.map-content{flex:1;min-height:0}.map-pane{height:100%}.map-pane.active{display:flex;flex-direction:column;gap:8px}
+.map-pane>.panel{flex:0 0 auto}.map-pane #map{height:100%;min-height:430px;flex:1}
+.map-pane #cadPreview{height:min(58vh,560px)!important;min-height:350px}
+.mapwrap{display:block;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}.sidebar{display:grid;gap:12px;align-content:start}.field{margin:9px 0}.field label{display:block;color:var(--muted);margin-bottom:5px}.field input,.field select{width:100%;padding:9px;background:#0b1525;color:var(--text);border:1px solid #30445f;border-radius:7px}.btn{background:var(--accent);border:0;border-radius:8px;color:#071321;padding:10px 12px;font-weight:700;cursor:pointer}.btn.alt{background:#263a55;color:var(--text);border:1px solid #3c5675}.btn:disabled{opacity:.45;cursor:not-allowed}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.status{padding:9px;background:#122b25;color:#9ce6c1;border-radius:8px;margin-top:8px}.warn{background:#30291a;color:#ffe0a3}.mapwrap{display:grid;grid-template-rows:auto auto minmax(440px,65vh);gap:10px}.mapbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mapbar .panel{padding:9px 12px}#map{height:100%;width:100%;border:1px solid var(--line);border-radius:12px;overflow:hidden}.legend{font-size:12px;color:var(--muted);line-height:1.5}.table{width:100%;border-collapse:collapse}.table td,.table th{padding:7px;border-bottom:1px solid var(--line);text-align:left}.table th{color:var(--muted)}.scroll{max-height:210px;overflow:auto}.blockicon{width:25px;height:25px;object-fit:contain;background:white;border-radius:4px}.box-fusion-label{background:#17263a;border:1px solid #ffd166;color:#fff;font-weight:700;font-size:11px;padding:2px 5px;border-radius:4px;box-shadow:1px 1px 3px #000}.box-fusion-label:before{border-top-color:#ffd166}.small{font-size:12px;color:var(--muted)}.cadtools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}.cadtools .btn{padding:6px 10px}@media(max-width:900px){.main-layout{grid-template-rows:auto minmax(520px,1fr);min-height:calc(100vh - 76px)}.tab-button{padding:8px 10px}.map-pane #cadPreview{height:55vh!important;min-height:320px}}
+</style></head><body><header><div><h1>🗺️ PETES DFX TO KML / KMZ </h1><p>DXF → KML / KMZ </p></div><span class="tag">petemtz1776@gmail.com</span></header>
+<main class="main-layout">
+<section class="controls-shell panel">
+  <div class="section-heading"><div><h2>Controles del proyecto</h2><p class="small">Selecciona una pestaña para acceder a cada grupo de herramientas.</p></div></div>
+  <div class="tabs control-tabs" role="tablist" aria-label="Controles del proyecto"><button type="button" class="tab-button active" data-tab="control-archivo" aria-selected="true">Archivo DXF</button><button type="button" class="tab-button " data-tab="control-layers" aria-selected="false">Layers</button><button type="button" class="tab-button " data-tab="control-posicionamiento" aria-selected="false">Posicionamiento</button><button type="button" class="tab-button " data-tab="control-iconos" aria-selected="false">Iconos y lápidas</button><button type="button" class="tab-button " data-tab="control-fusiones" aria-selected="false">Cajas y fusiones</button><button type="button" class="tab-button " data-tab="control-exportar" aria-selected="false">Exportar</button></div>
+  <div class="tab-content controls-content"><div class="tab-pane control-pane active" id="control-archivo" role="tabpanel"><div class="panel"><h3>1 · Archivo DXF</h3><div class="field"><label>Selecciona DXF (DWG requiere conversión)</label><input id="file" type="file" accept=".dxf,.dwg"></div><button id="analyze" class="btn" disabled>Analizar DXF</button><div id="filemsg" class="small" style="margin-top:8px"></div><div id="summary" class="status">Carga un DXF para analizarlo.</div></div></div><div class="tab-pane control-pane " id="control-layers" role="tabpanel"><div class="panel"><h3>2 · Layers DXF</h3><div class="row"><button id="layersAll" class="btn alt">Todos</button><button id="layersNone" class="btn alt">Ninguno</button></div><div id="layersList" class="scroll" style="max-height:260px;margin-top:8px"></div><div id="layersMsg" class="small">Los layers aparecerán después de analizar el DXF.</div></div></div><div class="tab-pane control-pane " id="control-posicionamiento" role="tabpanel"><div class="panel"><h3>3 · Posicionamiento del dibujo</h3><div class="field"><label>Modo de coordenadas</label><select id="mode"><option value="local">Local (colocar sobre mapa)</option><option value="latlon">DXF en longitud/latitud</option><option value="utm">DXF en UTM WGS84</option></select></div><div class="field"><label>Zona UTM</label><select id="zone"><option>11</option><option>10</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></div><div class="field"><label>Hemisferio</label><select id="hemisphere"><option value="N">Norte</option><option value="S">Sur</option></select></div><div class="field"><label>Escala de dibujo local (metros por unidad CAD)</label><input id="scale" type="number" step="0.001" value="1"></div><div class="field"><label>Rotación (grados)</label><input id="rotation" type="number" step="1" value="0"></div><div class="status warn" style="margin-top:8px">Modo manual: selecciona 2 puntos identificables en el render DXF y después los mismos 2 puntos en el mapa satelital. Se calcularán escala, rotación y desplazamiento.</div><div id="anchorStatus" class="small" style="margin-top:7px">Punto CAD 1: pendiente · CAD 2: pendiente · Mapa 1: pendiente · Mapa 2: pendiente</div><button id="resetControlPoints" class="btn alt">Reiniciar puntos de control</button><div class="row" style="margin-top:8px"><button id="fit" class="btn alt">Centrar dibujo</button><button id="refresh" class="btn alt">Actualizar vista</button></div></div></div><div class="tab-pane control-pane " id="control-iconos" role="tabpanel"><div class="panel"><h3>4 · Iconos de bloques</h3><div class="field"><label>Selecciona iconos (PNG/JPG/SVG)</label><input id="icons" type="file" multiple accept="image/png,image/jpeg,image/svg+xml"></div><button id="loadIcons" class="btn alt">Cargar iconos</button><div id="iconMsg" class="small" style="margin:8px 0">Sin iconos.</div><div id="blocks" class="scroll"></div><hr style="border-color:var(--line);margin:12px 0"><h4>Selector de layers de lápidas</h4><div class="small">Selecciona layers completos; solo se muestran layers activos.</div><div id="tombLayers" class="scroll" style="margin-top:8px;max-height:160px"></div><hr style="border-color:var(--line);margin:12px 0"><h4>Selector manual de lápidas (bloques)</h4><div class="small">Selección individual de bloques.</div><div id="tombBlocks" class="scroll" style="margin-top:8px"></div></div></div><div class="tab-pane control-pane " id="control-fusiones" role="tabpanel"><div class="panel"><h3>5 · Agrupar cajas y fusiones</h3><div class="field"><label>Layer NOMBRE DE CAJAS</label><select id="boxNameLayer"><option value="">— No agrupar —</option></select></div><div class="field"><label>Layer FUSIONES</label><select id="fusionLayer"><option value="">— No agrupar —</option></select></div><div class="field"><label>Distancia máxima de asociación (unidades CAD; 0 = sin límite)</label><input id="fusionMaxDistance" type="number" min="0" step="0.1" value="20"></div><div class="small">Cada texto de FUSIONES se asociará a la caja más cercana dentro de la distancia indicada. Las fusiones seleccionadas no se exportarán por separado.</div></div>\n</div><div class="tab-pane control-pane " id="control-exportar" role="tabpanel"><div class="panel"><h3>6 · Exportar</h3><div class="row"><button id="kml" class="btn" disabled>Exportar KML</button><button id="kmz" class="btn alt" disabled>Exportar KMZ</button></div><p class="legend">En modo manual, KMZ/KML requiere 2 puntos CAD y sus 2 correspondencias en el mapa. Verifica el ajuste antes de exportar.</p><div id="exportMsg" class="small"></div></div></div></div>
+</section>
+<section class="maps-shell panel">
+  <div class="section-heading"><div><h2>Área de visualización</h2><p class="small">Cambia entre el dibujo DFX y el mapa satelital.</p></div></div>
+  <div class="tabs map-tabs" role="tablist" aria-label="Mapas">
+    <button type="button" class="tab-button active" data-tab="map-dxf" aria-selected="true">Mapa DXF</button>
+    <button type="button" class="tab-button" data-tab="map-satellite" aria-selected="false">Mapa satelital</button>
+  </div>
+  <div class="tab-content map-content">
+    <div class="tab-pane map-pane active" id="map-dxf" role="tabpanel"><div class="panel mapbar" style="display:block"><strong>Render DXF · selecciona 2 puntos de control</strong><div class="small">Haz clic en dos puntos reconocibles del dibujo. Después, selecciona esos mismos puntos en el mapa.</div><div class="cadtools"><button type="button" id="cadZoomIn" class="btn alt">+ Zoom</button><button type="button" id="cadZoomStrong" class="btn alt">ZOOM EXTREMO</button><button type="button" id="cadZoomOut" class="btn alt">−</button><button type="button" id="cadFitView" class="btn alt">AJUSTAR</button><span class="small">Rueda = zoom 10x · Arrastrar = mover</span></div><canvas id="cadPreview" style="width:100%;height:440px;background:#07101b;border:1px solid #38506b;border-radius:8px;margin-top:8px;display:block;touch-action:none;cursor:crosshair"></canvas><div id="cadPickStatus" class="small">CAD 1: pendiente · CAD 2: pendiente</div></div></div>
+    <div class="tab-pane map-pane" id="map-satellite" role="tabpanel"><div class="panel mapbar"><strong>Mapa satelital</strong><span id="mapPickStatus" class="small">Selecciona primero dos puntos CAD.</span></div><div id="map"></div></div>
+  </div>
+</section>
+</main></div>
+<script>
+// Navegación de pestañas: conserva todos los controles y alterna únicamente su presentación.
+document.querySelectorAll('.tabs').forEach(tablist=>{
+  tablist.addEventListener('click',ev=>{
+    const button=ev.target.closest('[data-tab]');if(!button)return;
+    const targetId=button.dataset.tab;
+    tablist.querySelectorAll('.tab-button').forEach(b=>{const active=b===button;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));});
+    const content=tablist.nextElementSibling;
+    if(content){content.querySelectorAll(':scope > .tab-pane').forEach(p=>p.classList.toggle('active',p.id===targetId));}
+    if(targetId==='map-satellite'&&window.map){setTimeout(()=>window.map.invalidateSize(),80);}
+    if(targetId==='map-dxf'&&typeof drawCADPreview==='function'){setTimeout(()=>drawCADPreview(),50);}
+  });
+});
+const map=L.map('map').setView([32.535,-117.04],13);window.map=map;L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}).addTo(map);L.control.scale().addTo(map);
+const cad=document.getElementById('file'),analyze=document.getElementById('analyze');let dxf=null,entities=[],originalBlockInserts=[],icons=[],blockMap={},layerCAD=L.layerGroup().addTo(map),anchor=null,picking=false,originCAD=null,extent=null;let cadControlPoints=[],mapControlPoints=[],mapControlMarkers=L.layerGroup().addTo(map),manualTransform=null,cadCanvas=document.getElementById('cadPreview'),cadCtx=cadCanvas.getContext('2d'),layerInfo={},activeLayers={},blockIconSelection={},tombBlockSelection={},tombLayerSelection={},cadView={zoom:1,panX:0,panY:0},cadDrag=null;
+const status=(id,msg,cls='')=>{const e=document.getElementById(id);e.className=cls||'small';e.textContent=msg;};function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function rawGeometryFromDXF(text){
+ const lines=String(text||'').split(/\r?\n/),pairs=[];
+ for(let i=0;i+1<lines.length;i+=2){const code=Number(lines[i].trim());if(Number.isFinite(code))pairs.push([code,lines[i+1].trim()]);}
+ let inEntities=false,rec=null,raw=[];
+ const flush=()=>{if(!rec)return;const type=rec.type,layer=rec.layer||'0';
+  if(type==='LINE'){if(rec.start&&rec.end)raw.push({type:'LINE',layer,start:rec.start,end:rec.end,colorIndex:rec.colorIndex,trueColor:rec.trueColor});}
+  else if(type==='LWPOLYLINE'){const verts=rec.vertices.filter(v=>Number.isFinite(v.x)&&Number.isFinite(v.y));if(verts.length>=2)raw.push({type:'LWPOLYLINE',layer,vertices:verts,shape:!!(rec.flags&1),flags:rec.flags,colorIndex:rec.colorIndex,trueColor:rec.trueColor});}
+  rec=null;
+ };
+ for(const [code,value] of pairs){
+  if(code===0&&value==='SECTION'){inEntities=false;rec=null;continue;}
+  if(code===2&&value==='ENTITIES'){inEntities=true;rec=null;continue;}
+  if(inEntities&&code===0&&value==='ENDSEC'){flush();inEntities=false;rec=null;continue;}
+  if(!inEntities)continue;
+  if(code===0){flush();rec={type:value,layer:'0',flags:0,vertices:[],start:null,end:null,colorIndex:null,trueColor:null};continue;}
+  if(!rec)continue;
+  if(code===8)rec.layer=value;
+  else if(code===62)rec.colorIndex=Number(value);
+  else if(code===420)rec.trueColor=Number(value);
+  else if(rec.type==='LWPOLYLINE'){
+   if(code===70)rec.flags=Number(value)||0;
+   else if(code===10)rec.vertices.push({x:Number(value),y:NaN,bulge:0});
+   else if(code===20&&rec.vertices.length)rec.vertices[rec.vertices.length-1].y=Number(value);
+   else if(code===42&&rec.vertices.length)rec.vertices[rec.vertices.length-1].bulge=Number(value)||0;
+  }else if(rec.type==='LINE'){
+   if(code===10)rec.start={x:Number(value),y:NaN,z:0};
+   else if(code===20&&rec.start)rec.start.y=Number(value);
+   else if(code===30&&rec.start)rec.start.z=Number(value)||0;
+   else if(code===11)rec.end={x:Number(value),y:NaN,z:0};
+   else if(code===21&&rec.end)rec.end.y=Number(value);
+   else if(code===31&&rec.end)rec.end.z=Number(value)||0;
+  }
+ }
+ flush();return raw;
+}
+cad.addEventListener('change',()=>{let f=cad.files[0];if(!f)return;document.getElementById('filemsg').textContent=`${f.name} · ${(f.size/1024).toFixed(1)} KB`;if(/\.dwg$/i.test(f.name)){analyze.disabled=true;status('summary','DWG no se lee directamente todavía. Convierte a DXF ASCII con ODA File Converter y carga el DXF.','status warn');return;}analyze.disabled=false;status('summary','DXF listo para analizar.','status');});
+function expandBlockInserts(parsedEntities, blocks){
+ const out=[]; const pointTransform=(p,ins,base)=>{if(!p)return p;let x=Number(p.x)-Number(base?.x||0),y=Number(p.y)-Number(base?.y||0),z=Number(p.z)||0; x*=Number(ins.scale?.x??ins.xScale??1);y*=Number(ins.scale?.y??ins.yScale??1);const a=(Number(ins.rotation)||0)*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);return {x:Number(ins.position?.x||0)+x*c-y*sn,y:Number(ins.position?.y||0)+x*sn+y*c,z:Number(ins.position?.z||0)+z*Number(ins.scale?.z??ins.zScale??1)};};
+ const transformEntity=(child,ins,base)=>{const e={...child,layer:(child.layer&&child.layer!=='0')?child.layer:(ins.layer||child.layer||'0'),_fromBlock:ins.name||ins.block};if(child.start)e.start=pointTransform(child.start,ins,base);if(child.end)e.end=pointTransform(child.end,ins,base);if(child.vertices)e.vertices=child.vertices.map(v=>({...v,...pointTransform(v,ins,base)}));if(child.points)e.points=child.points.map(v=>({...v,...pointTransform(v,ins,base)}));if(child.position)e.position=pointTransform(child.position,ins,base);if(child.location)e.location=pointTransform(child.location,ins,base);if(child.center)e.center=pointTransform(child.center,ins,base);if(child.startPoint)e.startPoint=pointTransform(child.startPoint,ins,base);if(child.endPoint)e.endPoint=pointTransform(child.endPoint,ins,base);if(child.height)e.height=Number(child.height)*Math.max(Math.abs(Number(ins.scale?.x??ins.xScale??1)),Math.abs(Number(ins.scale?.y??ins.yScale??1)));if(child.rotation!==undefined)e.rotation=Number(child.rotation)+(Number(ins.rotation)||0);return e;};
+ const recurse=(ins,depth=0)=>{if(depth>8)return;const name=ins.name||ins.block,block=blocks?.[name];if(!block?.entities)return;const base=block.position||{x:0,y:0,z:0};block.entities.forEach(child=>{if(child.type==='INSERT')recurse(transformEntity(child,ins,base),depth+1);else out.push(transformEntity(child,ins,base));});};
+ parsedEntities.forEach(e=>{if(e.type==='INSERT'&&blocks?.[e.name]?.entities?.length)recurse(e);else out.push(e);});return out;
+}
+analyze.addEventListener('click',async()=>{try{const f=cad.files[0],Parser=window.DxfParser;if(!f||!Parser)throw new Error('Archivo DXF o parser no disponible.');const rawText=await f.text();dxf=new Parser().parseSync(rawText);const parsed=dxf.entities||[];originalBlockInserts=parsed.filter(e=>String(e.type||'').toUpperCase()==='INSERT');const rawGeom=rawGeometryFromDXF(rawText);entities=expandBlockInserts([...parsed.filter(e=>!['LINE','LWPOLYLINE'].includes(String(e.type||'').toUpperCase())),...rawGeom],dxf.blocks||{});blockMap={};layerInfo={};activeLayers={};blockIconSelection={};tombLayerSelection={};tombBlockSelection={};cadControlPoints=[];mapControlPoints=[];manualTransform=null;anchor=null;cadView={zoom:1,panX:0,panY:0};mapControlMarkers.clearLayers();let types={};entities.forEach(e=>{types[e.type]=(types[e.type]||0)+1;let lname=e.layer||'0';layerInfo[lname]=(layerInfo[lname]||0)+1;if(e.type==='INSERT')blockMap[e.name||e.block||'BLOQUE']=(blockMap[e.name||e.block||'BLOQUE']||0)+1;});Object.keys(layerInfo).forEach(n=>activeLayers[n]=true);renderLayers();updateControlStatus();const pts=entities.flatMap(entityPoints).filter(validCADPoint);if(pts.length){const xs=pts.map(p=>Number(p.x)),ys=pts.map(p=>Number(p.y));extent={minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};originCAD={x:extent.minX,y:extent.minY};}drawCADPreview();const polyTypes=['LWPOLYLINE','POLYLINE'];const polyTotal=entities.filter(e=>polyTypes.includes(String(e.type||'').toUpperCase())).length;const polyWithPts=entities.filter(e=>polyTypes.includes(String(e.type||'').toUpperCase())&&entityPoints(e).length>=2).length;status('summary',`${entities.length} entidades · ${Object.keys(dxf.tables?.layer?.layers||{}).length||new Set(entities.map(e=>e.layer||'0')).size} capas · ${Object.keys(blockMap).length} tipos de bloque · Polilíneas ${polyWithPts}/${polyTotal} con vértices`);document.getElementById('summary').title=Object.entries(types).map(([t,n])=>`${t}: ${n}`).join(' | ');document.getElementById('kml').disabled=false;document.getElementById('kmz').disabled=false;renderBlocks();renderBoxFusionLayers();drawCAD();}catch(err){status('summary','Error de lectura: '+err.message,'status warn');}});
+function rgbHexFromTrueColor(value){const n=Number(value);if(!Number.isFinite(n))return null;return '#'+(n>>>0).toString(16).padStart(6,'0').slice(-6);}
+function aciHex(index){const i=Math.abs(Number(index));const fixed={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',30:'#ff7f00',132:'#00a5ff'};return fixed[i]||null;}
+function layerColorReal(name){const layers=dxf?.tables?.layer?.layers||{};const l=layers[name]||layers[String(name).toUpperCase()]||{};if(l.trueColor!=null)return rgbHexFromTrueColor(l.trueColor);if(l.color!=null)return aciHex(l.color)||layerColor(name);if(l.colorIndex!=null)return aciHex(l.colorIndex)||layerColor(name);return layerColor(name);}
+function entityColor(e){if(e?.trueColor!=null)return rgbHexFromTrueColor(e.trueColor)||layerColorReal(e.layer||'0');if(e?.colorIndex!=null&&Number(e.colorIndex)!==256&&Number(e.colorIndex)!==0)return aciHex(e.colorIndex)||layerColorReal(e.layer||'0');if(e?.color!=null&&typeof e.color==='number')return aciHex(e.color)||layerColorReal(e.layer||'0');return layerColorReal(e?.layer||'0');}
+function kmlColorFromHex(hex,alpha='ff'){const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);}
+function layerColor(name){const palette=['#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff','#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'];let names=Object.keys(layerInfo).sort(),idx=Math.max(0,names.indexOf(name));return palette[idx%palette.length];}
+function renderLayers(){const box=document.getElementById('layersList');if(!box)return;const names=Object.keys(layerInfo).sort();box.innerHTML=names.map(n=>`<label style="display:flex;align-items:center;gap:8px;margin:6px 0;padding:5px;border-bottom:1px solid #263852"><input type="checkbox" data-layer-toggle="${esc(n)}" ${activeLayers[n]!==false?'checked':''}><span style="display:inline-block;width:13px;height:13px;border-radius:3px;background:${layerColor(n)}"></span><span style="flex:1">${esc(n)}</span><small>${layerInfo[n]}</small></label>`).join('')||'<div class="small">Sin layers detectados.</div>';box.querySelectorAll('[data-layer-toggle]').forEach(cb=>cb.onchange=()=>{activeLayers[cb.dataset.layerToggle]=cb.checked;drawCADPreview();drawCAD();renderBlocks();renderBoxFusionLayers();updateLayersMsg();});updateLayersMsg();}
+function updateLayersMsg(){const total=Object.keys(layerInfo).length,active=Object.keys(layerInfo).filter(n=>activeLayers[n]!==false).length,entitiesOn=entities.filter(e=>activeLayers[e.layer||'0']!==false).length;const el=document.getElementById('layersMsg');if(el)el.textContent=`${active}/${total} layers activos · ${entitiesOn}/${entities.length} entidades visibles/exportables`;}
+function layerIsActive(e){return activeLayers[e?.layer||'0']!==false;}
+document.getElementById('layersAll').onclick=()=>{Object.keys(layerInfo).forEach(n=>activeLayers[n]=true);renderLayers();drawCADPreview();drawCAD();renderBlocks();renderBoxFusionLayers();};document.getElementById('layersNone').onclick=()=>{Object.keys(layerInfo).forEach(n=>activeLayers[n]=false);renderLayers();drawCADPreview();drawCAD();renderBlocks();renderBoxFusionLayers();};
+function validCADPoint(p){return !!p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y));}
+function normalizeCADVertex(v){if(!v)return null;let p=v.position||v.location||v.point||v.coordinates||v;if(Array.isArray(p)&&p.length>=2)return {x:Number(p[0]),y:Number(p[1]),z:Number(p[2])||0,bulge:Number(v.bulge)||0};if(p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)))return {x:Number(p.x),y:Number(p.y),z:Number(p.z)||0,bulge:Number(v.bulge)||0};return null;}
+function entityPoints(e){
+ if(!e)return [];
+ const type=String(e.type||'').toUpperCase();
+ const normalizeMany=raw=>Array.isArray(raw)?raw.map(normalizeCADVertex).filter(validCADPoint):[];
+ if(type==='POINT')return [normalizeCADVertex(e.position||e.location||e.point)].filter(validCADPoint);
+ if(type==='LINE')return [normalizeCADVertex(e.start),normalizeCADVertex(e.end)].filter(validCADPoint);
+ if(type==='LWPOLYLINE'||type==='POLYLINE'){
+   // DXF parser variants: vertices, points, vertexes; normalize without losing valid vertices.
+   const raw=e.vertices||e.points||e.vertexes||e.controlPoints||[];
+   const verts=normalizeMany(raw); if(verts.length<2)return verts;
+   const closed=!!(e.shape||e.closed||e.isClosed||(Number(e.flags)&1));
+   const out=[verts[0]]; const segCount=closed?verts.length:verts.length-1;
+   for(let i=0;i<segCount;i++){
+     const a=verts[i],b=verts[(i+1)%verts.length],bulge=Number(a.bulge)||0;
+     if(Math.abs(bulge)<1e-8){if(i+1<verts.length)out.push(b);continue;}
+     const dx=b.x-a.x,dy=b.y-a.y,chord=Math.hypot(dx,dy),theta=4*Math.atan(bulge);
+     if(chord<1e-9||Math.abs(theta)<1e-9){if(i+1<verts.length)out.push(b);continue;}
+     const radius=chord*(1+bulge*bulge)/(4*Math.abs(bulge)),offset=chord*(1-bulge*bulge)/(4*bulge),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,cx=mx-dy/chord*offset,cy=my+dx/chord*offset,startAng=Math.atan2(a.y-cy,a.x-cx),steps=Math.max(4,Math.ceil(Math.abs(theta)/(Math.PI/16)));
+     for(let k=1;k<=steps;k++){if(closed&&i===segCount-1&&k===steps)continue;const ang=startAng+theta*k/steps;out.push({x:cx+radius*Math.cos(ang),y:cy+radius*Math.sin(ang),z:Number(a.z)||0});}
+     if(!closed&&i===segCount-1)out.push(b);
+   }
+   return out.filter(validCADPoint);
+ }
+ if(['TEXT','MTEXT'].includes(type))return [normalizeCADVertex(e.startPoint||e.position||e.insert||e.location)].filter(validCADPoint);
+ if(type==='INSERT')return [normalizeCADVertex(e.position||e.location)].filter(validCADPoint);
+ if(['CIRCLE','ARC','ELLIPSE'].includes(type)){
+   const c=normalizeCADVertex(e.center||e.position),r=Number(e.radius);if(!validCADPoint(c)||!Number.isFinite(r)||r<=0)return [];
+   let start=Number(e.startAngle)||0,end=Number(e.endAngle)||Math.PI*2;if(type==='CIRCLE')end=start+2*Math.PI;
+   const n=type==='ELLIPSE'?64:48;return Array.from({length:n+1},(_,i)=>({x:Number(c.x)+r*Math.cos(start+(end-start)*i/n),y:Number(c.y)+r*Math.sin(start+(end-start)*i/n),z:Number(c.z)||0}));
+ }
+ if(Array.isArray(e.controlPoints))return normalizeMany(e.controlPoints);
+ return [];
+}
+function utmToLatLon(E,N,z,hem){
+ const a=6378137,es=0.00669438,k0=0.9996,x=E-500000,y=hem==='S'?N-10000000:N;
+ const lon0=(z-1)*6-180+3,ep=es/(1-es),M=y/k0;
+ const mu=M/(a*(1-es/4-3*es*es/64-5*es**3/256));
+ const e1=(1-Math.sqrt(1-es))/(1+Math.sqrt(1-es));
+ const j1=3*e1/2-27*e1**3/32,j2=21*e1**2/16-55*e1**4/32,j3=151*e1**3/96,j4=1097*e1**4/512;
+ const fp=mu+j1*Math.sin(2*mu)+j2*Math.sin(4*mu)+j3*Math.sin(6*mu)+j4*Math.sin(8*mu);
+ const sinf=Math.sin(fp),cosf=Math.cos(fp),tf=Math.tan(fp),C=ep*cosf*cosf,T=tf*tf;
+ const R=a*(1-es)/Math.pow(1-es*sinf*sinf,1.5),NN=a/Math.sqrt(1-es*sinf*sinf),D=x/(NN*k0);
+ const lat=fp-(NN*tf/R)*(D*D/2-(5+3*T+10*C-4*C*C-9*ep)*D**4/24+(61+90*T+298*C+45*T*T-252*ep-3*C*C)*D**6/720);
+ const lon=(D-(1+2*T+C)*D**3/6+(5-2*C+28*T-3*C*C+8*ep+24*T*T)*D**5/120)/cosf;
+ return [lat*180/Math.PI,lon*180/Math.PI+lon0];
+}
+function cadToLatLon(p){if(!validCADPoint(p))return null;let mode=document.getElementById('mode').value;if(mode==='latlon')return [p.y,p.x];if(mode==='utm')return utmToLatLon(p.x,p.y,+document.getElementById('zone').value,document.getElementById('hemisphere').value);if(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2)return null;const cp1=cadControlPoints[0],cp2=cadControlPoints[1],mp1=mapControlPoints[0],dxCad=cp2.x-cp1.x,dyCad=cp2.y-cp1.y;const cadDist=Math.hypot(dxCad,dyCad);if(cadDist<1e-9)return null;const latRef=(mp1.lat+mapControlPoints[1].lat)/2, east2=(mapControlPoints[1].lng-mp1.lng)*111320*Math.cos(latRef*Math.PI/180),north2=(mapControlPoints[1].lat-mp1.lat)*111320;const geoDist=Math.hypot(east2,north2);if(geoDist<0.01)return null;const scale=geoDist/cadDist,angle=Math.atan2(north2,east2)-Math.atan2(dyCad,dxCad),dx=(p.x-cp1.x)*scale,dy=(p.y-cp1.y)*scale,east=dx*Math.cos(angle)-dy*Math.sin(angle),north=dx*Math.sin(angle)+dy*Math.cos(angle);return [mp1.lat+north/111320,mp1.lng+east/(111320*Math.cos(mp1.lat*Math.PI/180))];}
+function geoPoints(e){return entityPoints(e).filter(validCADPoint).map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));}
+function cadTextToLines(value){
+ const raw=String(value??'').replace(/\\P/gi,'\n').replace(/\\N/gi,'\n').replace(/\\~|\\\\/g,' ');
+ return raw.split(/\r?\n/).map(line=>line.replace(/\\[A-Za-z][^;]*;?/g,'').replace(/[{}]/g,'').trim()).filter(Boolean);
+}
+function cadTextRotation(e){return Number(e.rotation||e.textRotation||0)||0;}
+function selectedBlockIcon(name){const sel=[...document.querySelectorAll('[data-block-icon]')].find(s=>s.dataset.blockIcon===(name||'BLOQUE'));return !!(sel&&sel.value!==''&&icons[Number(sel.value)]);}
+function selectedTombBlock(name){return !!tombBlockSelection[name||'BLOQUE'];}function selectedTombLayer(layer){return !!tombLayerSelection[layer||'0'];}function blockTexts(name){return entities.filter(e=>e._fromBlock===(name||'BLOQUE')&&layerIsActive(e)&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())).map(e=>String(e.text||e.string||e.contents||'').trim()).filter(Boolean);}
+function drawCAD(){
+ layerCAD.clearLayers();if(!entities.length)return;
+ const mode=document.getElementById('mode').value;
+ if(mode==='local'&&(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2)){status('anchorStatus','Faltan los 2 puntos CAD y sus 2 ubicaciones en el mapa.','small');return;}
+ let activePoly=0,drawnPoly=0,failedPoly=0,drawnOther=0;
+ entities.forEach((e,i)=>{
+  if(!layerIsActive(e))return;
+  if(e._fromBlock)return;
+  if(String(e.type||'').toUpperCase()==='INSERT')return;
+  const type=String(e.type||'').toUpperCase(),isPoly=type==='LWPOLYLINE'||type==='POLYLINE';
+  if(isPoly)activePoly++;
+  try{
+   const cadPts=entityPoints(e);if(isPoly&&cadPts.length<2){failedPoly++;return;}
+   const pts=cadPts.map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+   if(!pts.length){if(isPoly)failedPoly++;return;}
+   const color=entityColor(e);
+   if(['TEXT','MTEXT'].includes(type)){if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;const lines=cadTextToLines(e.text||e.string||e.contents||'');if(lines.length){const rot=cadTextRotation(e);const html=lines.map(line=>`<div style="display:block;white-space:pre;line-height:1.15;margin:0;padding:0">${esc(line)}</div>`).join('');L.marker(pts[0],{interactive:false,icon:L.divIcon({className:'cad-text-label',html:`<div style="display:inline-block;white-space:normal;color:${color};font-size:10px;line-height:1.15;text-shadow:1px 1px 2px #000,-1px -1px 2px #000;transform:rotate(${-rot}deg);transform-origin:left bottom;margin:0;padding:0">${html}</div>`,iconSize:null})}).addTo(layerCAD);drawnOther++;}return;}
+   if(type==='INSERT'){
+    const sel=[...document.querySelectorAll('[data-block-icon]')].find(s=>s.dataset.blockIcon===(e.name||'BLOQUE'));
+    const iconIdx=Number(sel?.value);let marker;
+    if(sel&&sel.value!==''&&icons[iconIdx])marker=L.marker(pts[0],{icon:L.icon({iconUrl:icons[iconIdx].url,iconSize:[28,28],iconAnchor:[14,14]})});
+    else marker=L.circleMarker(pts[0],{radius:5,color:'#ffcc44',fillColor:'#ffcc44',fillOpacity:1});
+    marker.bindPopup(`<b>Bloque:</b> ${esc(e.name||'')}<br><b>Capa:</b> ${esc(e.layer||'0')}`).addTo(layerCAD);drawnOther++;return;
+   }
+   if(type==='POINT'){L.circleMarker(pts[0],{radius:3,color,fillOpacity:1}).bindPopup(`POINT · ${esc(e.layer||'0')}`).addTo(layerCAD);drawnOther++;return;}
+   if(pts.length>1){const closed=!!(e.shape||e.closed||e.isClosed||(Number(e.flags)&1)||type==='CIRCLE');const latlngs=closed?[...pts,pts[0]]:pts;L.polyline(latlngs,{color,weight:2,opacity:.9}).bindPopup(`${type} · ${esc(e.layer||'0')}`).addTo(layerCAD);if(isPoly)drawnPoly++;else drawnOther++;}
+  }catch(err){if(isPoly)failedPoly++;console.warn('Entidad DXF omitida',i,type,e.layer,err);}
+ });
+ if(boxFusion.enabled){
+  boxFusion.groups.forEach(g=>{
+   if(!g.point)return;
+   const ll=cadToLatLon(g.point);
+   if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
+   const marker=L.circleMarker(ll,{radius:5,color:'#ffd166',weight:2,fillColor:'#17263a',fillOpacity:1});
+   marker.bindTooltip(esc(g.name),{permanent:true,direction:'top',offset:[0,-5],className:'box-fusion-label'});
+   marker.bindPopup(`<b>Caja:</b> ${esc(g.name)}<br><b>Capa de fusiones:</b> ${esc(document.getElementById('fusionLayer').value)}<hr>${g.fusions.length?g.fusions.map(t=>esc(t)).join('<br>'):'Sin fusiones asociadas'}`);
+   marker.addTo(layerCAD);drawnOther++;
+  });
+ }
+ originalBlockInserts.forEach(e=>{if(!layerIsActive(e))return;const name=e.name||e.block||'BLOQUE',pts=entityPoints(e).map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));if(!pts.length)return;const sel=[...document.querySelectorAll('[data-block-icon]')].find(q=>q.dataset.blockIcon===name),iconIdx=Number(sel?.value);let marker;if(sel&&sel.value!==''&&icons[iconIdx])marker=L.marker(pts[0],{icon:L.icon({iconUrl:icons[iconIdx].url,iconSize:[28,28],iconAnchor:[14,14]})});else marker=L.circleMarker(pts[0],{radius:5,color:'#ffcc44',fillColor:'#ffcc44',fillOpacity:1});const txt=(selectedTombBlock(name)||tombLayerSelection[e.layer||'0'])?blockTexts(name):[];marker.bindPopup(`<b>Bloque:</b> ${esc(name)}<br><b>Capa:</b> ${esc(e.layer||'0')}${txt.length?`<hr/><b>Información:</b><br/>${txt.map(t=>esc(t)).join('<br/>')}`:''}`).addTo(layerCAD);drawnOther++;});
+ status('summary',`${entities.length} entidades · ${Object.keys(layerInfo).length} capas · Polilíneas activas: ${drawnPoly}/${activePoly} dibujadas${failedPoly?` · ${failedPoly} no procesadas`:''}`);
+ if(mode!=='local'&&layerCAD.getLayers().length){try{map.fitBounds(layerCAD.getBounds(),{padding:[30,30],maxZoom:18});}catch(e){}}
+}
+map.on('click',ev=>{if(document.getElementById('mode').value!=='local'||cadControlPoints.length<2)return;if(mapControlPoints.length>=2)return;mapControlPoints.push(ev.latlng);const n=mapControlPoints.length;L.marker(ev.latlng,{draggable:false}).addTo(mapControlMarkers).bindPopup(`Punto de mapa ${n}`).openPopup();updateControlStatus();if(mapControlPoints.length===2){manualTransform=true;const cp1=cadControlPoints[0],cp2=cadControlPoints[1],mp1=mapControlPoints[0],mp2=mapControlPoints[1],cadDist=Math.hypot(cp2.x-cp1.x,cp2.y-cp1.y),latRef=(mp1.lat+mp2.lat)/2,east=(mp2.lng-mp1.lng)*111320*Math.cos(latRef*Math.PI/180),north=(mp2.lat-mp1.lat)*111320,geoDist=Math.hypot(east,north),ang=(Math.atan2(north,east)-Math.atan2(cp2.y-cp1.y,cp2.x-cp1.x))*180/Math.PI;document.getElementById('scale').value=(cadDist>0?geoDist/cadDist:1).toFixed(6);document.getElementById('rotation').value=ang.toFixed(3);status('mapPickStatus',`2 puntos definidos · Escala ${document.getElementById('scale').value} m/unidad · Rotación ${ang.toFixed(3)}°. Vista calculada.`,'status');drawCAD();if(layerCAD.getLayers().length){try{map.fitBounds(layerCAD.getBounds(),{padding:[35,35],maxZoom:17});}catch(e){console.warn('No se pudo ajustar vista a entidades:',e);}}}else status('mapPickStatus','Selecciona en el mapa el punto que corresponde al CAD 2.','small');});
+cadCanvas.addEventListener('click',ev=>{if(cadDrag&&cadDrag.moved)return;if(!extent||cadControlPoints.length>=2||!entities.length)return;const screen=canvasPoint(ev),tr=cadTransform(),x=extent.minX+(screen.x-tr.ox)/tr.scale,y=extent.maxY-(screen.y-tr.oy)/tr.scale;if(x<extent.minX||x>extent.maxX||y<extent.minY||y>extent.maxY)return;cadControlPoints.push({x,y});drawCADPreview();updateControlStatus();if(cadControlPoints.length===2)status('mapPickStatus','CAD 1 y CAD 2 elegidos. Ahora marca CAD 1 en el mapa satelital.','status warn');});
+function canvasPoint(ev){const r=cadCanvas.getBoundingClientRect();return {x:(ev.clientX-r.left)*cadCanvas.width/r.width,y:(ev.clientY-r.top)*cadCanvas.height/r.height};}
+function cadTransform(){const w=cadCanvas.width,h=cadCanvas.height,pad=24*devicePixelRatio,dx=extent.maxX-extent.minX||1,dy=extent.maxY-extent.minY||1,base=Math.min((w-2*pad)/dx,(h-2*pad)/dy),scale=base*cadView.zoom,ox=(w-dx*scale)/2+cadView.panX,oy=(h-dy*scale)/2+cadView.panY;return {scale,ox,oy};}
+function cadZoomAt(pt,ratio){if(!extent)return;const old=cadTransform(),cadX=extent.minX+(pt.x-old.ox)/old.scale,cadY=extent.maxY-(pt.y-old.oy)/old.scale;cadView.zoom=Math.max(0.1,Math.min(1000000000,cadView.zoom*ratio));const next=cadTransform();cadView.panX+=pt.x-(next.ox+(cadX-extent.minX)*next.scale);cadView.panY+=pt.y-(next.oy+(extent.maxY-cadY)*next.scale);drawCADPreview();}
+function resetCADView(){cadView.zoom=1;cadView.panX=0;cadView.panY=0;drawCADPreview();}
+let cadPointerDown=null;cadCanvas.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;cadPointerDown={x:ev.clientX,y:ev.clientY,panX:cadView.panX,panY:cadView.panY,moved:false};cadCanvas.setPointerCapture?.(ev.pointerId);});cadCanvas.addEventListener('pointermove',ev=>{if(!cadPointerDown)return;const dx=ev.clientX-cadPointerDown.x,dy=ev.clientY-cadPointerDown.y;if(Math.hypot(dx,dy)>4)cadPointerDown.moved=true;if(cadPointerDown.moved){cadView.panX=cadPointerDown.panX+dx*devicePixelRatio;cadView.panY=cadPointerDown.panY+dy*devicePixelRatio;drawCADPreview();}});cadCanvas.addEventListener('pointerup',()=>{if(cadPointerDown){cadDrag={moved:cadPointerDown.moved};cadPointerDown=null;setTimeout(()=>cadDrag=null,0);}});cadCanvas.addEventListener('pointercancel',()=>cadPointerDown=null);
+cadCanvas.addEventListener('wheel',ev=>{ev.preventDefault();const pt=canvasPoint(ev);cadZoomAt(pt,ev.deltaY<0?10:1/10);},{passive:false});document.getElementById('cadZoomIn').onclick=()=>{cadZoomAt({x:cadCanvas.width/2,y:cadCanvas.height/2},100);};document.getElementById('cadZoomOut').onclick=()=>{cadZoomAt({x:cadCanvas.width/2,y:cadCanvas.height/2},1/10);};document.getElementById('cadZoomStrong').onclick=()=>{cadZoomAt({x:cadCanvas.width/2,y:cadCanvas.height/2},1000);};document.getElementById('cadFitView').onclick=resetCADView;
+document.getElementById('resetControlPoints').onclick=()=>{cadControlPoints=[];mapControlPoints=[];manualTransform=null;anchor=null;cadView={zoom:1,panX:0,panY:0};mapControlMarkers.clearLayers();drawCADPreview();updateControlStatus();layerCAD.clearLayers();status('mapPickStatus','Selecciona primero dos puntos CAD en el render.','small');status('anchorStatus','Puntos de control reiniciados.','small');};
+function drawCADPreview(){if(!cadCanvas||!cadCtx)return;const rect=cadCanvas.getBoundingClientRect(),width=Math.max(500,Math.round(rect.width*devicePixelRatio)),height=Math.max(240,Math.round(rect.height*devicePixelRatio));if(cadCanvas.width!==width||cadCanvas.height!==height){cadCanvas.width=width;cadCanvas.height=height;}cadCtx.clearRect(0,0,width,height);cadCtx.fillStyle='#07101b';cadCtx.fillRect(0,0,width,height);if(!extent)return;const boxFusion=buildBoxFusionGroups(),tr=cadTransform(),xy=p=>[tr.ox+(p.x-extent.minX)*tr.scale,tr.oy+(extent.maxY-p.y)*tr.scale];entities.forEach(e=>{if(!layerIsActive(e))return;if(e._fromBlock)return;const ps=entityPoints(e).filter(validCADPoint);if(!ps.length)return;cadCtx.strokeStyle=entityColor(e);cadCtx.fillStyle=entityColor(e);cadCtx.lineWidth=Math.max(1,devicePixelRatio);if(['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())){if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;const [tx,ty]=xy(ps[0]),lines=cadTextToLines(e.text||e.string||e.contents||''),rot=-cadTextRotation(e)*Math.PI/180;cadCtx.fillStyle=entityColor(e);cadCtx.font=`${Math.max(7,Number(e.height||e.textHeight||1)*tr.scale)}px sans-serif`;cadCtx.textBaseline='bottom';cadCtx.save();cadCtx.translate(tx,ty);cadCtx.rotate(rot);const lineH=Math.max(7,Number(e.height||e.textHeight||1)*tr.scale);lines.forEach((line,i)=>cadCtx.fillText(line,0,-i*lineH));cadCtx.restore();return;}if(e.type==='INSERT'){const [x,y]=xy(ps[0]),r=5*devicePixelRatio;cadCtx.fillRect(x-r,y-r,r*2,r*2);cadCtx.strokeRect(x-r,y-r,r*2,r*2);cadCtx.font=`${10*devicePixelRatio}px sans-serif`;cadCtx.fillStyle='#e8eef8';cadCtx.fillText(e.name||'BLOCK',x+7*devicePixelRatio,y-5*devicePixelRatio);return;}cadCtx.beginPath();ps.forEach((p,i)=>{const [x,y]=xy(p);if(i===0)cadCtx.moveTo(x,y);else cadCtx.lineTo(x,y);});if(e.type==='CIRCLE'||e.shape||e.closed||(e.vertices?.[0]?.bulge!==undefined&&e.vertices?.length>2))cadCtx.closePath();cadCtx.stroke();});
+if(boxFusion.enabled){boxFusion.groups.forEach(g=>{if(!g.point)return;const [x,y]=xy(g.point),r=4*devicePixelRatio;cadCtx.fillStyle='#ffd166';cadCtx.strokeStyle='#17263a';cadCtx.lineWidth=1.5*devicePixelRatio;cadCtx.beginPath();cadCtx.arc(x,y,r,0,Math.PI*2);cadCtx.fill();cadCtx.stroke();cadCtx.font=`bold ${Math.max(9,10*devicePixelRatio)}px sans-serif`;cadCtx.textBaseline='bottom';cadCtx.fillStyle='#fff';cadCtx.strokeStyle='#07101b';cadCtx.lineWidth=3*devicePixelRatio;cadCtx.strokeText(g.name,x+6*devicePixelRatio,y-4*devicePixelRatio);cadCtx.fillText(g.name,x+6*devicePixelRatio,y-4*devicePixelRatio);});}
+cadControlPoints.forEach((p,i)=>{const [x,y]=xy(p);cadCtx.beginPath();cadCtx.arc(x,y,7*devicePixelRatio,0,Math.PI*2);cadCtx.fillStyle=i===0?'#ff4d4d':'#ffd166';cadCtx.fill();cadCtx.strokeStyle='#fff';cadCtx.lineWidth=2*devicePixelRatio;cadCtx.stroke();cadCtx.font=`bold ${13*devicePixelRatio}px sans-serif`;cadCtx.fillStyle='#fff';cadCtx.fillText(`CAD ${i+1}`,x+10*devicePixelRatio,y-10*devicePixelRatio);});}
+function updateControlStatus(){const cs=document.getElementById('cadPickStatus');cs.textContent=`CAD 1: ${cadControlPoints[0]?'seleccionado':'pendiente'} · CAD 2: ${cadControlPoints[1]?'seleccionado':'pendiente'}`;document.getElementById('mapPickStatus').textContent=`Mapa 1: ${mapControlPoints[0]?'seleccionado':'pendiente'} · Mapa 2: ${mapControlPoints[1]?'seleccionado':'pendiente'}`;status('anchorStatus',`CAD 1/2: ${cadControlPoints.length}/2 · Mapa 1/2: ${mapControlPoints.length}/2`,'small');}
+// Removed duplicate static drawCADPreview; zoom-aware implementation above is now active.
+
+document.getElementById('refresh').onclick=drawCAD;document.getElementById('fit').onclick=()=>{if(layerCAD.getLayers().length)map.fitBounds(layerCAD.getBounds(),{padding:[30,30]});else map.setView(mapControlPoints[0]||[32.535,-117.04],16);};['mode','zone','hemisphere','scale','rotation'].forEach(id=>document.getElementById(id).addEventListener('change',drawCAD));window.addEventListener('resize',drawCADPreview);
+document.getElementById('loadIcons').onclick=()=>{icons=[...document.getElementById('icons').files].map(f=>({name:f.name,url:URL.createObjectURL(f),file:f}));document.getElementById('iconMsg').textContent=`${icons.length} iconos cargados localmente.`;renderBlocks();drawCAD();};function renderBlocks(){const div=document.getElementById('blocks'),tombDiv=document.getElementById('tombBlocks');const visibleBlocks={};originalBlockInserts.forEach(e=>{if(!layerIsActive(e))return;const name=e.name||e.block||'BLOQUE';visibleBlocks[name]=(visibleBlocks[name]||0)+1;});const names=Object.keys(visibleBlocks).sort(),iconNames=names.filter(name=>originalBlockInserts.some(e=>layerIsActive(e)&&!selectedTombLayer(e.layer||'0')&&(e.name||e.block||'BLOQUE')===name));div.innerHTML=iconNames.map(name=>`<div class="field"><label>${esc(name)} (${visibleBlocks[name]})</label><select data-block-icon="${esc(name)}"><option value="">Icono por defecto</option>${icons.map((ic,i)=>`<option value="${i}">${esc(ic.name)}</option>`).join('')}</select></div>`).join('')||'<p class="small">No hay bloques INSERT en los layers DXF activos.</p>';div.querySelectorAll('[data-block-icon]').forEach(sel=>{sel.value=blockIconSelection[sel.dataset.blockIcon]??'';sel.onchange=()=>{blockIconSelection[sel.dataset.blockIcon]=sel.value;drawCAD();};});const tombLayerDiv=document.getElementById('tombLayers'),activeLayerNames=Object.keys(layerInfo).filter(n=>activeLayers[n]!==false).sort();tombLayerDiv.innerHTML=activeLayerNames.map(layer=>`<label style="display:flex;gap:8px;align-items:center;margin:6px 0;padding:5px;border-bottom:1px solid #263852"><input type="checkbox" data-tomb-layer="${esc(layer)}" ${tombLayerSelection[layer]?'checked':''}><span>${esc(layer)}</span><small>${layerInfo[layer]} entidades</small></label>`).join('')||'<p class="small">No hay layers activos.</p>';tombLayerDiv.querySelectorAll('[data-tomb-layer]').forEach(cb=>{cb.onchange=()=>{tombLayerSelection[cb.dataset.tombLayer]=cb.checked;renderBlocks();drawCAD();drawCADPreview();};});tombDiv.innerHTML=names.map(name=>`<label style="display:flex;gap:8px;align-items:center;margin:6px 0;padding:5px;border-bottom:1px solid #263852"><input type="checkbox" data-tomb-block="${esc(name)}" ${selectedTombBlock(name)?'checked':''}><span>${esc(name)}</span><small>${visibleBlocks[name]} INSERT</small></label>`).join('')||'<p class="small">No hay bloques en layers activos.</p>';tombDiv.querySelectorAll('[data-tomb-block]').forEach(cb=>{cb.onchange=()=>{tombBlockSelection[cb.dataset.tombBlock]=cb.checked;drawCAD();};});}
+
+function renderBoxFusionLayers(){
+ const box=document.getElementById('boxNameLayer'),fusion=document.getElementById('fusionLayer');
+ if(!box||!fusion)return;
+ const oldBox=box.value,oldFusion=fusion.value,names=Object.keys(layerInfo).sort();
+ const opts='<option value="">— No agrupar —</option>'+names.map(n=>`<option value="${esc(n)}" ${activeLayers[n]===false?'disabled':''}>${esc(n)}${activeLayers[n]===false?' (inactivo)':''}</option>`).join('');
+ box.innerHTML=opts;fusion.innerHTML=opts;
+ if(names.includes(oldBox))box.value=oldBox;
+ if(names.includes(oldFusion))fusion.value=oldFusion;
+}
+function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'').join('\n').trim();}
+function buildBoxFusionGroups(){
+ const boxLayer=document.getElementById('boxNameLayer')?.value||'';
+ const fusionLayer=document.getElementById('fusionLayer')?.value||'';
+ if(!boxLayer||!fusionLayer||boxLayer===fusionLayer)return {enabled:false,boxIds:new Set(),fusionIds:new Set(),groups:[]};
+ const boxes=entities.filter(e=>layerIsActive(e)&&(e.layer||'0')===boxLayer&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
+ const fusions=entities.filter(e=>layerIsActive(e)&&(e.layer||'0')===fusionLayer&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
+ // Los identificadores simples F1, F2, F3... son fusiones independientes:
+ // no se asocian a una caja y permanecen como placemarks individuales.
+ const fusionsAsociables=fusions.filter(e=>!/^F\d+$/i.test(textOfEntity(e).replace(/\s+/g,'')));
+ const maxDist=Math.max(0,Number(document.getElementById('fusionMaxDistance')?.value)||0);
+ const groups=boxes.map(e=>({entity:e,name:textOfEntity(e),fusions:[],point:entityPoints(e).find(validCADPoint)}));
+ fusionsAsociables.forEach(fe=>{
+  const fp=entityPoints(fe).find(validCADPoint);if(!fp||!groups.length)return;
+  let best=null,bestD=Infinity;
+  groups.forEach(g=>{if(!g.point)return;const d=Math.hypot(fp.x-g.point.x,fp.y-g.point.y);if(d<bestD){bestD=d;best=g;}});
+  if(best&&(maxDist===0||bestD<=maxDist))best.fusions.push(textOfEntity(fe));
+ });
+ return {enabled:true,boxIds:new Set(boxes),fusionIds:new Set(fusionsAsociables),groups};
+}
+['boxNameLayer','fusionLayer','fusionMaxDistance'].forEach(id=>{
+ const el=document.getElementById(id);
+ if(el){el.addEventListener('change',()=>{drawCADPreview();drawCAD();});if(id==='fusionMaxDistance')el.addEventListener('input',()=>{drawCADPreview();drawCAD();});}
+});
+function kmlColor(e){return kmlColorFromHex(entityColor(e));}
+function buildKml(){
+ if(document.getElementById('mode').value==='local'&&(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2))throw new Error('Selecciona 2 puntos en el DXF y los 2 puntos correspondientes en el mapa.');
+ const placemarksByLayer=new Map();
+ const addPlacemark=(layer,xml)=>{const key=String(layer||'0');if(!placemarksByLayer.has(key))placemarksByLayer.set(key,[]);placemarksByLayer.get(key).push(xml);};
+ let activePolys=0,exportedPolys=0,skippedPolys=0;
+ const boxFusion=buildBoxFusionGroups();
+ entities.forEach((e,i)=>{if(!layerIsActive(e)||e._fromBlock)return;const type=String(e.type||'').toUpperCase(),isPoly=type==='LWPOLYLINE'||type==='POLYLINE';if(isPoly)activePolys++;
+ try{const cadPts=entityPoints(e);if(isPoly&&cadPts.length<2){skippedPolys++;return;}const pts=cadPts.map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));if(!pts.length){if(isPoly)skippedPolys++;return;}let name=e.name||e.text||`${type} ${i+1}`,layer=e.layer||'0';
+ if(['TEXT','MTEXT'].includes(type)){if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;const textValue=String(e.text||e.string||e.contents||'').trim();if(textValue)addPlacemark(layer,`<Placemark><name>${esc(textValue)}</name><description><![CDATA[Capa: ${esc(layer)}]]></description><Point><coordinates>${pts[0][1]},${pts[0][0]},0</coordinates></Point></Placemark>`);return;}
+ if(type==='INSERT')return;
+ if(type==='POINT'){addPlacemark(layer,`<Placemark><name>${esc(name)}</name><description><![CDATA[Capa: ${esc(layer)}]]></description><Point><coordinates>${pts[0][1]},${pts[0][0]},0</coordinates></Point></Placemark>`);return;}
+ if(pts.length>1){const closed=!!(e.shape||e.closed||e.isClosed||(Number(e.flags)&1)||type==='CIRCLE'),coords=pts.map(p=>`${p[1]},${p[0]},0`).join(' '),geom=closed?`<Polygon><outerBoundaryIs><LinearRing><coordinates>${coords} ${pts[0][1]},${pts[0][0]},0</coordinates></LinearRing></outerBoundaryIs></Polygon>`:`<LineString><coordinates>${coords}</coordinates></LineString>`;addPlacemark(layer,`<Placemark><name>${esc(name)}</name><description><![CDATA[Capa: ${esc(layer)} · Color DXF: ${entityColor(e)}]]></description><Style><LineStyle><color>${kmlColor(e)}</color><width>2</width></LineStyle></Style>${geom}</Placemark>`);if(isPoly)exportedPolys++;}
+ }catch(err){if(isPoly)skippedPolys++;console.warn('Entidad no exportada',i,type,e.layer,err);}});
+ if(boxFusion.enabled){
+  boxFusion.groups.forEach(g=>{
+   if(!g.point)return;
+   const ll=cadToLatLon(g.point);
+   if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
+   const fusionText=g.fusions.length?g.fusions.join('\\n'):'Sin fusiones asociadas';
+   const desc=`Capa de fusiones: ${document.getElementById('fusionLayer').value}\\n${fusionText}`;
+   addPlacemark(document.getElementById('boxNameLayer').value,`<Placemark><name>${esc(g.name)}</name><description>${esc(desc).replace(/\\n/g,'&#10;')}</description><Point><coordinates>${ll[1]},${ll[0]},0</coordinates></Point></Placemark>`);
+  });
+ }
+ originalBlockInserts.forEach(e=>{if(!layerIsActive(e))return;const name=e.name||e.block||'BLOQUE',pts=entityPoints(e).map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));if(!pts.length)return;const sel=[...document.querySelectorAll('[data-block-icon]')].find(s=>s.dataset.blockIcon===name);let href='http://maps.google.com/mapfiles/kml/pushpin/red-pushpin.png';if(sel&&sel.value!==''&&icons[Number(sel.value)])href=`icons/${icons[Number(sel.value)].name}`;const txt=(selectedTombBlock(name)||selectedTombLayer(e.layer||'0'))?blockTexts(name):[],desc=`Capa: ${esc(e.layer||'0')} · Bloque: ${esc(name)}${txt.length?'<br>'+txt.map(t=>esc(t)).join('<br/>'):''}`;addPlacemark(e.layer||'0',`<Placemark><name>${esc(name)}</name><description><![CDATA[${desc}]]></description><Style><IconStyle><Icon><href>${href}</href></Icon></IconStyle></Style><Point><coordinates>${pts[0][1]},${pts[0][0]},${e.position?.z||0}</coordinates></Point></Placemark>`);});
+ const layerNames=Object.keys(layerInfo).filter(layer=>activeLayers[layer]!==false).sort((a,b)=>a.localeCompare(b,'es'));
+ const folders=layerNames.map(layer=>{const items=placemarksByLayer.get(layer)||[];return `<Folder><name>${esc(layer)}</name><open>1</open>${items.join('')}</Folder>`;}).join('');
+ const totalPlacemarks=[...placemarksByLayer.values()].reduce((n,a)=>n+a.length,0);
+ status('exportMsg',`Exportación: ${exportedPolys}/${activePolys} polilíneas · ${skippedPolys} omitidas · ${totalPlacemarks} placemarks en ${layerNames.length} carpetas`,'small');
+ return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PETES DWG2KMZ v31</name>${folders}</Document></kml>`;
+}
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}document.getElementById('kml').onclick=()=>{try{download(new Blob([buildKml()],{type:'application/vnd.google-earth.kml+xml'}),'PETES_DWG2KMZ_v31.kml');status('exportMsg','KML descargado.','status');}catch(e){status('exportMsg',e.message,'small');}};document.getElementById('kmz').onclick=async()=>{try{let zip=new JSZip();zip.file('doc.kml',buildKml());icons.forEach((ic,i)=>{if([...document.querySelectorAll('[data-block-icon]')].some(s=>s.value==String(i)))zip.file(`icons/${ic.name}`,ic.file);});download(await zip.generateAsync({type:'blob'}),'PETES_DWG2KMZ_v31.kmz');status('exportMsg','KMZ descargado.','status');}catch(e){status('exportMsg',e.message,'small');}};
+</script></body></html>
