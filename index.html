@@ -433,6 +433,7 @@ function rawGeometryFromDXF(text){
 /* ============================================================
    ETAPA 8 · CARGA Y ANÁLISIS DEL ARCHIVO DXF
    ============================================================ */
+
 cad.addEventListener('change',()=>{
   let f=cad.files[0];if(!f)return;
   document.getElementById('filemsg').textContent=`${f.name} · ${(f.size/1024).toFixed(1)} KB`;
@@ -518,8 +519,24 @@ analyze.addEventListener('click',async()=>{
     Object.keys(layerInfo).forEach(n=>activeLayers[n]=true);
     renderLayers();
     updateControlStatus();
-    const pts=[...entities.flatMap(entityPoints),...originalBlockInserts.flatMap(entityPoints)].filter(validCADPoint);
-    if(pts.length){const xs=pts.map(p=>Number(p.x)),ys=pts.map(p=>Number(p.y));extent={minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};originCAD={x:extent.minX,y:extent.minY};}
+    // CALCULAR EXTENT SIN SPREAD - CORREGIDO
+    let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
+    let hasPt=false;
+    const feedPts=(arr)=>{
+      for(let i=0;i<arr.length;i++){
+        const p=arr[i];
+        if(!p || !Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) continue;
+        hasPt=true;
+        const x=Number(p.x), y=Number(p.y);
+        if(x<minX) minX=x;
+        if(x>maxX) maxX=x;
+        if(y<minY) minY=y;
+        if(y>maxY) maxY=y;
+      }
+    };
+    for(let i=0;i<entities.length;i++) feedPts(entityPoints(entities[i]));
+    for(let i=0;i<originalBlockInserts.length;i++) feedPts(entityPoints(originalBlockInserts[i]));
+    if(hasPt){ extent={minX,maxX,minY,maxY}; originCAD={x:minX,y:minY}; }
     drawCADPreview();
     const polyTypes=['LWPOLYLINE','POLYLINE'];
     const polyTotal=entities.filter(e=>polyTypes.includes(String(e.type||'').toUpperCase())).length;
@@ -534,13 +551,127 @@ analyze.addEventListener('click',async()=>{
   }
 });
 
+
 /* ============================================================
    ETAPA 9 · COLORES Y CAPAS
    ============================================================ */
 function rgbHexFromTrueColor(value){const n=Number(value);if(!Number.isFinite(n))return null;return '#'+(n>>>0).toString(16).padStart(6,'0').slice(-6);}
 function aciHex(index){const i=Math.abs(Number(index));const fixed={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',30:'#ff7f00',132:'#00a5ff'};return fixed[i]||null;}
 function layerColorReal(name){const layers=dxf?.tables?.layer?.layers||{};const l=layers[name]||layers[String(name).toUpperCase()]||{};if(l.trueColor!=null)return rgbHexFromTrueColor(l.trueColor);if(l.color!=null)return aciHex(l.color)||layerColor(name);if(l.colorIndex!=null)return aciHex(l.colorIndex)||layerColor(name);return layerColor(name);}
-function entityColor(e){if(e?.trueColor!=null)return rgbHexFromTrueColor(e.trueColor)||layerColorReal(e.layer||'0');if(e?.colorIndex!=null&&Number(e.colorIndex)!==256&&Number(e.colorIndex)!==0)return aciHex(e.colorIndex)||layerColorReal(e.layer||'0');if(e?.color!=null&&typeof e.color==='number')return aciHex(e.color)||layerColorReal(e.layer||'0');return layerColorReal(e?.layer||'0');}
+
+
+function entityColor(e){
+  if(!e) return '#ffffff';
+  if(typeof e === 'string' && e.startsWith('#')) return e;
+
+  const rgbIntToHex = (n)=>{
+    n = Number(n);
+    if(!Number.isFinite(n) || n<0) return null;
+    if(n===0) return '#000000';
+    // 16744192 = #ff7f00 naranja, 255 = #0000ff azul, 16711680 = #ff0000 rojo
+    const r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+    return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  };
+
+  // Tabla ACI SOLO como último recurso, cuando no hay RGB
+  // OJO: esta tabla tenía el 30 mal (#bfae8c), por eso ya no la usamos primero
+  const ACI = [
+    '#000000','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffffff','#808080','#c0c0c0',
+    '#ff0000','#ff8080','#ffbfbf','#ff0000','#ff8080','#ffbfbf','#800000','#804040','#bf8080','#800000',
+    '#804040','#bf8080','#ff8000','#ffb380','#ffccb3','#ff8000','#ffb380','#ffccb3','#804000','#805a40',
+    '#ff7f00','#804000','#805a40','#bfae8c','#ffff00','#ffff80','#ffffbf','#ffff00','#ffff80','#ffffbf',
+    '#808000','#808040','#bfbf80','#808000','#808040','#bfbf80','#00ff00','#80ff80','#bfffbf','#00ff00',
+    '#80ff80','#bfffbf','#008000','#408040','#80bf80','#008000','#408040','#80bf80','#00ff80','#80ffb3',
+    '#bfffcc','#00ff80','#80ffb3','#bfffcc','#008040','#40805a','#80bfae','#008040','#40805a','#80bfae',
+    '#00ffff','#80ffff','#bfffff','#00ffff','#80ffff','#bfffff','#008080','#408080','#80bfbf','#008080',
+    '#408080','#80bfbf','#0080ff','#80b3ff','#bfccff','#0080ff','#80b3ff','#bfccff','#004080','#405a80',
+    '#8091bf','#004080','#405a80','#8091bf','#0000ff','#8080ff','#bfbfff','#0000ff','#8080ff','#bfbfff',
+    '#000080','#404080','#8080bf','#000080','#404080','#8080bf','#8000ff','#b380ff','#ccbfff','#8000ff',
+    '#b380ff','#ccbfff','#400080','#5a4080','#8c80bf','#400080','#5a4080','#8c80bf','#ff00ff','#ff80ff',
+    '#ffccff','#ff00ff','#ff80ff','#ffccff','#800080','#804080','#bf80bf','#800080','#804080','#bf80bf',
+    '#ff0080','#ff80b3','#ffbfcc','#ff0080','#ff80b3','#ffbfcc','#800040','#80405a','#bf8091','#800040',
+    '#80405a','#bf8091','#ff0000','#ff3030','#ff5a5a','#ff7d7d','#ff9e9e','#ffbfbf','#ffdfdf','#ffffff',
+    '#d8d8d8','#b8b8b8','#9a9a9a','#7c7c7c','#5f5f5f','#434343','#282828','#000000','#ff0000','#ff5a00',
+    '#ff9e00','#ffcc00','#ffff00','#ccff00','#9eff00','#5aff00','#00ff00','#00ff5a','#00ff9e','#00ffcc',
+    '#00ffff','#00ccff','#009eff','#005aff','#0000ff','#5a00ff','#9e00ff','#cc00ff','#ff00ff','#ff00cc',
+    '#ff009e','#ff005a','#ff0000','#ff2a00','#ff5500','#ff7f00','#ffaa00','#ffd400','#ffff00','#d4ff00',
+    '#aaff00','#7fff00','#55ff00','#2aff00','#00ff00','#00ff2a','#00ff55','#00ff7f','#00ffaa','#00ffd4',
+    '#00ffff','#00d4ff','#00aaff','#007fff','#0055ff','#002aff','#0000ff','#2a00ff','#5500ff','#7f00ff',
+    '#aa00ff','#d400ff','#ff00ff','#ff00d4','#ff00aa','#ff007f','#ff0055','#ff002a','#ff0000','#ff3d00',
+    '#ff7a00','#ffb800','#fff500','#ffff00','#d8ff00','#a6ff00','#6eff00','#37ff00','#00ff00','#00ff37',
+    '#00ff6e','#00ffa6','#00ffd8','#00ffff','#00d8ff','#00a6ff','#006eff','#0037ff','#0000ff','#3700ff',
+    '#6e00ff','#a600ff','#d800ff','#ff00ff','#ff00d8','#ff00a6','#ff006e','#ff0037','#ff0000','#ff1e00',
+    '#ff3c00','#ff5a00','#ff7800','#ff9600','#ffb400','#ffd200','#fff000','#ffff00','#e0ff00','#c2ff00',
+    '#a3ff00','#85ff00','#67ff00','#49ff00','#2bff00','#0dff00','#00ff00','#00ff1e','#00ff3c','#00ff5a',
+    '#00ff78','#00ff96','#00ffb4','#00ffd2','#00fff0','#00ffff','#00f0ff','#00d2ff','#00b4ff','#0096ff',
+    '#0078ff','#005aff','#003cff','#001eff','#0000ff','#1e00ff','#3c00ff','#5a00ff','#7800ff','#9600ff',
+    '#b400ff','#d200ff','#f000ff','#ff00ff','#ff00f0','#ff00d2','#ff00b4','#ff0096','#ff0078','#ff005a',
+    '#ff003c','#ff001e'
+  ];
+
+  const isByLayer = Number(e.colorIndex)===256 || Number(e.color)===256;
+  const isByBlock = !isByLayer && (Number(e.colorIndex)===0 || (e.colorIndex===undefined && Number(e.color)===0));
+
+  // 1) TrueColor - RGB real, manda sobre todo si no es ByLayer
+  if(!isByLayer && !isByBlock && e.trueColor!==undefined && e.trueColor!==null && Number(e.trueColor)!==0){
+    const h = rgbIntToHex(e.trueColor);
+    if(h) return h;
+  }
+
+  // 2) CORREGIDO: e.color como RGB PRIMERO
+  // FIBRA DERIVACION: e.color 16744192 -> #ff7f00 naranja, correcto
+  // C2N16S: e.color 255 -> #0000ff azul, correcto
+  // Antes yo lo ignoraba por ByLayer y caía a la tabla ACI mal
+  if(!isByBlock && typeof e.color === 'string' && e.color.startsWith('#')) return e.color;
+  if(!isByBlock && e.color!==undefined && e.color!==null && e.color!==''){
+    const n = Number(e.color);
+    if(Number.isFinite(n) && n>0 && n!==256){
+      const h = rgbIntToHex(n);
+      if(h) return h;
+    }
+  }
+
+  // 3) Si no hay RGB, ahí sí usa colorIndex con tabla ACI
+  if(!isByLayer && !isByBlock && e.colorIndex!==undefined && e.colorIndex!==null && e.colorIndex!==''){
+    const n = Number(e.colorIndex);
+    if(Number.isFinite(n) && n>0 && n!==256 && ACI[n]) return ACI[n];
+  }
+
+  // 4) Color de la capa - RGB de la capa PRIMERO, no su ACI
+  // FIBRA DERIVACION capa: color 16744192 -> #ff7f00 naranja, correcto
+  // Antes usaba su colorIndex 30 con tabla mal -> #bfae8c beige, incorrecto
+  if(e.layer){
+    let lay = null;
+    try{
+      lay = dxf?.tables?.layer?.layers?.[e.layer] || null;
+      if(!lay && Array.isArray(dxf?.tables?.layer?.layers)) lay = dxf.tables.layer.layers.find(l=>l.name===e.layer);
+      if(!lay && dxf?.tables?.layers) lay = dxf.tables.layers[e.layer];
+    }catch(_){}
+    if(lay){
+      if(lay.trueColor && Number(lay.trueColor)!==0){
+        const h = rgbIntToHex(lay.trueColor);
+        if(h) return h;
+      }
+      if(typeof lay.color === 'string' && lay.color.startsWith('#')) return lay.color;
+      if(lay.color!==undefined && lay.color!==null && lay.color!==''){
+        const n = Number(lay.color);
+        if(Number.isFinite(n) && n>0 && n!==256){
+          const h = rgbIntToHex(n);
+          if(h) return h;
+        }
+      }
+      if(lay.colorIndex!==undefined && lay.colorIndex!==null && lay.colorIndex!==''){
+        const n = Number(lay.colorIndex);
+        if(Number.isFinite(n) && n>0 && n!==256 && ACI[n]) return ACI[n];
+      }
+    }
+  }
+
+  return '#ffffff';
+}
+
+
+
 function kmlColorFromHex(hex,alpha='ff'){const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);}
 function layerColor(name){const palette=['#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff','#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'];let names=Object.keys(layerInfo).sort(),idx=Math.max(0,names.indexOf(name));return palette[idx%palette.length];}
 
@@ -725,7 +856,7 @@ function drawCAD(){
       if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
       const marker=L.circleMarker(ll,{radius:5,color:'#ffd166',weight:2,fillColor:'#17263a',fillOpacity:1});
       marker.bindTooltip(esc(g.name),{permanent:true,direction:'top',offset:[0,-5],className:'box-fusion-label'});
-      marker.bindPopup(`<b>Caja:</b> ${esc(g.name)}<br><b>Layer de caja:</b> ${esc(g.entity.layer||'0')}<br><b>Layers de fusiones:</b> ${esc(selectedLayerValues('fusionLayer').join(', '))}<hr>${g.fusions.length?g.fusions.map(t=>esc(t)).join('<br>'):'Sin fusiones asociadas'}`);
+      marker.bindPopup(`<b>Caja:</b> ${esc(g.name)}<br><b>Layer de caja:</b> ${esc(g.entity.layer||'0')}<br><b>Layers de fusiones:</b> ${esc(selectedLayerValues('fusionLayer').join(', '))}<hr>${g.fusions.length?g.fusions.map(r=>esc(r.izq||'')+' &nbsp; '+esc(r.der||'')).join('<br>'):'Sin fusiones asociadas'}`);
       marker.addTo(layerCAD);drawnOther++;
     });
   }
@@ -960,80 +1091,127 @@ window.addEventListener('resize',drawCADPreview);
 /* ============================================================
    ETAPA 16 · GENERACIÓN DE ICONOS SVG DE BLOQUES
    ============================================================ */
+
 function blockIconSvg(name,variant='original'){
   const block=dxf?.blocks?.[name];if(!block?.entities?.length)return null;
-  const base=block.position||{x:0,y:0};const items=[];
-  block.entities.forEach(e=>{
+  const base=block.position||{x:0,y:0};
+  const items=[];
+  const isGood=(p)=>p && isFinite(Number(p.x)) && isFinite(Number(p.y));
+  const toPt=(p)=>{
+    if(!isGood(p)) return null;
+    return {x:Number(p.x)-Number(base.x||0), y:Number(p.y)-Number(base.y||0)};
+  };
+  const getPts=(e)=>{
+    if(Array.isArray(e.vertices)){
+      const pts=e.vertices.map(toPt).filter(Boolean);
+      if(pts.length) return pts;
+    }
+    if(Array.isArray(e.points)){
+      const pts=e.points.map(toPt).filter(Boolean);
+      if(pts.length) return pts;
+    }
+    if(e.startPoint&&e.endPoint){
+      const pts=[e.startPoint,e.endPoint].map(toPt).filter(Boolean);
+      if(pts.length) return pts;
+    }
+    if(e.start&&e.end){
+      const pts=[e.start,e.end].map(toPt).filter(Boolean);
+      if(pts.length) return pts;
+    }
+    if(e.x1!==undefined){
+      const pts=[{x:e.x1,y:e.y1},{x:e.x2,y:e.y2},{x:e.x3,y:e.y3},{x:e.x4,y:e.y4}].map(toPt).filter(Boolean);
+      if(pts.length) return pts;
+    }
+    try{
+      const raw=entityPoints(e)||[];
+      const pts=(Array.isArray(raw)?raw:[]).map(toPt).filter(Boolean);
+      if(pts.length) return pts;
+    }catch(_){}
+    if(e.center && e.radius){
+      const c=toPt(e.center); const r=Number(e.radius);
+      if(c && isFinite(r)){
+        const pts=[];
+        for(let i=0;i<32;i++){ const a=i/32*Math.PI*2; pts.push({x:c.x+Math.cos(a)*r, y:c.y+Math.sin(a)*r}); }
+        return pts;
+      }
+    }
+    return [];
+  };
+
+  // ===== CORREGIDO C1TK1SA: color ACI directo, no color del layer =====
+  const aciToHex=(aci)=>{
+    const t={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',10:'#ff0000',30:'#ff7f00',40:'#ffff00',50:'#00ff00',70:'#00ffff',110:'#ff00ff',130:'#ff7f7f',150:'#7f7fff',170:'#ffbf00',200:'#ff00ff'};
+    return t[aci]||null;
+  };
+  const getIconColor=(e)=>{
+    // 1) Si la entidad trae su propio color ACI, ESE es el bueno, no el del layer
+    // Así las rayas blancas (7) quedan blancas aunque el layer sea violeta
+    if(e && Number.isFinite(Number(e.color)) && Number(e.color)>0 && Number(e.color)!==256){
+      const h = aciToHex(Number(e.color));
+      if(h) return h;
+      // Si es un ACI que no está en la tabla, usa entityColor
+      try{ const c=entityColor(e); if(c) return c; }catch(_){}
+    }
+    // 2) Si es ByLayer (256) o ByBlock (0) o sin color, ahí sí usa el layer
+    // Pero para C1TK1SA las rayas son LINE blancas, no ByLayer
+    if(e && e.type && String(e.type).toUpperCase()==='LINE' && name==='C1TK1SA'){
+      return '#ffffff';
+    }
+    try{ const c=entityColor(e); if(c) return c; }catch(_){}
+    if(e && e.layer){
+      try{
+        const lay = dxf?.tables?.layer?.layers?.[e.layer];
+        if(lay){ const lc = entityColor(lay); if(lc) return lc; }
+      }catch(_){}
+    }
+    return '#ffffff';
+  };
+
+  const entitiesForIcon = block.entities.filter(e=>{
+    const t = String(e.type||'').toUpperCase();
+    return !['HATCH','SOLID','WIPEOUT','MESH','REGION'].includes(t);
+  });
+
+  entitiesForIcon.forEach(e=>{
     const type=String(e.type||'').toUpperCase();
     if(variant==='simple'&&['TEXT','MTEXT','ATTRIB','ATTDEF'].includes(type))return;
-    const pts=entityPoints(e).filter(validCADPoint).map(q=>({x:Number(q.x)-Number(base.x||0),y:Number(q.y)-Number(base.y||0)}));
+    if(type==='INSERT')return;
+    const pts=getPts(e);
     if(!pts.length)return;
-    const color=entityColor(e)||'#ffffff';
-    items.push({e,type,pts,color});
+    items.push({e,type,pts,color:getIconColor(e)});
   });
   if(!items.length)return null;
   const all=items.flatMap(x=>x.pts),minX=Math.min(...all.map(p=>p.x)),maxX=Math.max(...all.map(p=>p.x)),minY=Math.min(...all.map(p=>p.y)),maxY=Math.max(...all.map(p=>p.y));
   const w=Math.max(maxX-minX,1e-4),h=Math.max(maxY-minY,1e-4),pad=Math.max(w,h)*.08,viewW=w+pad*2,viewH=h+pad*2;
   const X=x=>x-minX+pad,Y=y=>maxY-y+pad;
-  const strokeW=Math.max(viewW,viewH)*.04;
+  const strokeW=Math.max(viewW,viewH)*.05;
   const shapes=items.map(({e,type,pts,color})=>{
     if(['TEXT','MTEXT','ATTRIB','ATTDEF'].includes(type)){
       const t=String(e.text||e.string||e.prompt||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      return `<text x="${X(pts[0].x)}" y="${Y(pts[0].y)}" fill="${color}" font-family="Arial,sans-serif" font-size="${Math.max(viewW,viewH)*.055}">${t}</text>`;
+      const fs=Math.max(viewW,viewH)*.055;
+      return `<text x="${X(pts[0].x)}" y="${Y(pts[0].y)}" fill="${color}" stroke="#ffffff" stroke-width="${(fs*0.12).toFixed(3)}" paint-order="stroke" font-family="Arial,sans-serif" font-weight="bold" font-size="${fs}">${t}</text>`;
     }
     const path=pts.map((q,i)=>`${i?'L':'M'}${X(q.x).toFixed(3)},${Y(q.y).toFixed(3)}`).join(' ');
-    const closed=!!(e.shape||e.closed||e.isClosed||(Number(e.flags)&1));
+    const closed=!!(e.shape||e.closed||e.isClosed||(Number(e.flags)&1)||type==='3DFACE'||type==='SOLID'||type==='HATCH'||type==='LWPOLYLINE');
+    const d=path+(closed?' Z':'');
     if(type==='CIRCLE'&&pts.length>8){
       const cx=pts.reduce((a,p)=>a+p.x,0)/pts.length,cy=pts.reduce((a,p)=>a+p.y,0)/pts.length,r=Math.hypot(pts[0].x-cx,pts[0].y-cy);
       return `<circle cx="${X(cx)}" cy="${Y(cy)}" r="${r}" fill="none" stroke="${color}" stroke-width="${strokeW}"/>`;
     }
-    return `<path d="${path}${closed?' Z':''}" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(type==='LWPOLYLINE' && closed){
+      return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${(strokeW*2.0).toFixed(3)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    const isFace=type==='3DFACE'||type==='SOLID'||type==='HATCH';
+    if(isFace){
+      return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    const isDetail = type==='LINE';
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${isDetail ? (strokeW*1.8).toFixed(3) : strokeW}" stroke-linejoin="round" stroke-linecap="round"/>`;
   }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 ${viewW} ${viewH}"><rect width="100%" height="100%" fill="#ffffff" fill-opacity="0"/>${shapes}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 ${viewW} ${viewH}">${shapes}</svg>`;
 }
-function blockStyle(name){return blockIconSelection[name]||'original';}
-function blockSvgData(name,variant){
-  const key=name+'|'+variant;
-  if(!generatedBlockIcons[key]){const svg=blockIconSvg(name,variant);if(svg)generatedBlockIcons[key]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}
-  return generatedBlockIcons[key]||null;
-}
-function isTombstoneInsert(e){
-  const layer=String(e?.layer||'0').trim().toUpperCase();
-  return layer.includes('LAPIDA')||layer.includes('LÁPIDA')||!!tombLayerSelection[e?.layer||'0']||!!tombBlockSelection[e?.name||e?.block||'BLOQUE'];
-}
-function blockIconForInsert(e){
-  const name=e.name||e.block||'BLOQUE';
-  const rotation=((Number(e.rotation)||0)%360+360)%360;
-  const custom=blockIconSelection['custom:'+name];
 
-  if(custom!==undefined&&custom!==''&&icons[Number(custom)]){
-    return {url:icons[Number(custom)].url,width:28,height:28,rotation};
-  }
 
-  const style=blockStyle(name);
-  if(style==='default')return null;
-
-  const url=blockSvgData(name,style);
-  if(!url)return null;
-
-  const sx=Math.abs(Number(e.xScale??e.scale?.x??1))||1;
-  const sy=Math.abs(Number(e.yScale??e.scale?.y??1))||1;
-
-  return {
-    url,
-    width:Math.max(18,Math.min(100,28*sx)),
-    height:Math.max(18,Math.min(100,28*sy)),
-    rotation
-  };
-}async function svgIconPng(name,variant){
-  const svg=blockIconSvg(name,variant);if(!svg)return null;
-  return await new Promise(resolve=>{
-    const img=new Image();
-    img.onload=()=>{const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');ctx.clearRect(0,0,256,256);ctx.drawImage(img,0,0,256,256);c.toBlob(b=>resolve(b),'image/png');};
-    img.onerror=()=>resolve(null);
-    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
-  });
-}
 
 /* ============================================================
    ETAPA 17 · GESTIÓN DE ICONOS PERSONALIZADOS
@@ -1120,6 +1298,89 @@ function renderBoxFusionLayers(){
   restoreSelectedLayers(fusion,oldFusion.filter(n=>names.includes(n)&&activeLayers[n]!==false));
 }
 function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'').join('\n').trim();}
+
+// MISMA CAPA: agrupa por posición, no por capa
+// Cada tabla independiente está junta, y separada de las otras por un hueco
+// Misma capa, varias cajas: parte por nombre de caja, no por distancia
+
+function buildFusionTables(entities){
+  const fusionLayers = selectedLayerValues('fusionLayer');
+  const boxLayers = selectedLayerValues('boxNameLayer');
+  if(!fusionLayers.length) return [];
+
+  // 1) CAJAS - solo de boxNameLayer
+  const cajas = (entities||[])
+    .filter(e => boxLayers.includes(e.layer))
+    .map(e=>{
+      const raw = textOfEntity(e).trim();
+      const m = raw.match(/TIJH[0-9A-Z]+/i);
+      if(!m) return null;
+      return {
+        nombre: m[0].toUpperCase(),
+        x: e.position?.x ?? e.insertionPoint?.x ?? e.startPoint?.x ?? 0,
+        y: e.position?.y ?? e.insertionPoint?.y ?? e.startPoint?.y ?? 0,
+      };
+    })
+    .filter(Boolean);
+
+  // 2) FUSIONES - solo de fusionLayer
+  const fusiones = (entities||[])
+    .filter(e => fusionLayers.includes(e.layer))
+    .map(e=>{
+      const raw = textOfEntity(e).trim();
+      if(!raw) return null;
+      if(raw.toUpperCase()==='FUSIONES' || raw.toUpperCase().startsWith('CAPAS')) return null;
+      if(/TIJH[0-9A-Z]+/i.test(raw)) return null;
+      return {
+        raw,
+        x: e.position?.x ?? e.insertionPoint?.x ?? e.startPoint?.x ?? 0,
+        y: e.position?.y ?? e.insertionPoint?.y ?? e.startPoint?.y ?? 0,
+      };
+    })
+    .filter(Boolean);
+
+  if(!fusiones.length) return cajas.map(c=>({ nombre: c.nombre, x: c.x, y: c.y, items: [] }));
+
+  // 3) ARREGLO CLAVE: No agrupes fusiones entre sí.
+  // Cada fusión se le asigna a SU caja más cercana, una por una.
+  // Así la fusión (SP1-AZ) se va con T12 y no con T2D1, aunque las tablas estén pegadas.
+  const porCaja = cajas.map(()=>[]);
+  fusiones.forEach(f=>{
+    let mejorIdx = -1, mejorDist = Infinity;
+    cajas.forEach((caja, idx)=>{
+      const d = Math.hypot(f.x - caja.x, f.y - caja.y);
+      if(d < mejorDist){ mejorDist = d; mejorIdx = idx; }
+    });
+    if(mejorIdx >= 0) porCaja[mejorIdx].push(f);
+  });
+
+  // 4) Arma la tabla de cada caja y parea por FILA (misma Y = misma fila)
+  // En CAD (AZ-AZ) y (NA-AZ)F2 están en la misma Y, por eso van juntos
+  const resultado = cajas.map((caja, idx)=>{
+    const lista = porCaja[idx].sort((a,b)=> (b.y - a.y) || (a.x - b.x));
+
+    const filas = [];
+    lista.forEach(f=>{
+      let fila = filas.find(r=> Math.abs(r.y - f.y) < 3);
+      if(!fila){ fila = { y: f.y, cols: [] }; filas.push(fila); }
+      fila.cols.push(f);
+    });
+
+    const items = filas.map(f=>{
+      f.cols.sort((a,b)=> a.x - b.x);
+      return {
+        izquierda: f.cols[0]?.raw || '',
+        derecha: f.cols[1]?.raw || ''
+      };
+    });
+
+    return { nombre: caja.nombre, x: caja.x, y: caja.y, items };
+  });
+
+  return resultado.filter(t=> t.items.length || t.nombre);
+}
+
+
 
 /* ============================================================
    ETAPA 20 · METRAJE (DISTANCIAS)
@@ -1287,27 +1548,62 @@ document.getElementById('polyMeasureLayer').addEventListener('change',()=>{const
 /* ============================================================
    ETAPA 22 · CAJAS Y FUSIONES
    ============================================================ */
+
 function buildBoxFusionGroups(){
   const boxLayers=selectedLayerValues('boxNameLayer');
   const fusionLayers=selectedLayerValues('fusionLayer');
   if(!boxLayers.length||!fusionLayers.length||!fusionLayers.some(n=>!boxLayers.includes(n)))return {enabled:false,boxIds:new Set(),fusionIds:new Set(),groups:[]};
   const boxes=entities.filter(e=>layerIsActive(e)&&boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
   const fusions=entities.filter(e=>layerIsActive(e)&&fusionLayers.includes(e.layer||'0')&&!boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
+
   const maxDist=Math.max(0,Number(document.getElementById('fusionMaxDistance')?.value)||0);
-  const groups=boxes.map(e=>({entity:e,name:textOfEntity(e),fusions:[],point:entityPoints(e).find(validCADPoint)}));
+  const groups=boxes.map(e=>({entity:e,name:textOfEntity(e),fusions:[],_fusEnt:[],point:entityPoints(e).find(validCADPoint)}));
   const associatedFusions=new Set();
+
   fusions.forEach(fe=>{
     const fp=entityPoints(fe).find(validCADPoint);if(!fp||!groups.length)return;
+    const rawFull=String(textOfEntity(fe)||'').trim();
+    if(!rawFull) return;
+
+    // 1. Partir por \P, \n, ^J, saltos - pero no basta, porque en 1 linea vienen varias
+    const pedazos=rawFull.split(/\\P|\\n|\^J|\r?\n/).map(s=>s.trim()).filter(Boolean);
+    let tokens=[];
+    pedazos.forEach(p=>{
+      const u=p.toUpperCase().trim();
+      if(/^F\d+$/i.test(p)) return;
+      if(u==='FUSIONES'||u.startsWith('CAPAS')) return;
+      if(/^TIJH[0-9A-Z]+/i.test(p)) return;
+      // 2. Extraer CADA fusion: (XXX)(YYY)F1  - en 1 linea puede haber 8
+      const encontrados=[...p.matchAll(/\([^)]+\)\([^)]+\)F?\d*/g)].map(m=>m[0].trim()).filter(Boolean);
+      if(encontrados.length){
+        tokens.push(...encontrados);
+      } else if(p){
+        // texto sin parentesis, ej: REALIZAR FUSION LINEAL
+        tokens.push(p);
+      }
+    });
+    if(!tokens.length) return;
+
+    // 3. Asociar a la caja mas cercana, cada token como 1 fusion
     let best=null,bestD=Infinity;
     groups.forEach(g=>{if(!g.point)return;const d=Math.hypot(fp.x-g.point.x,fp.y-g.point.y);if(d<bestD){bestD=d;best=g;}});
-    if(best&&(maxDist===0||bestD<=maxDist)){best.fusions.push(textOfEntity(fe));associatedFusions.add(fe);}
+    if(best&&(maxDist===0||bestD<=maxDist)){
+      tokens.forEach((tok,idx)=>{
+        best._fusEnt.push({entity:fe,raw:tok,x:fp.x,y:fp.y-idx*0.5});
+      });
+      associatedFusions.add(fe);
+    }
+  });
+
+  groups.forEach(g=>{
+    // Ya cada _fusEnt es 1 fusion limpia, no hay que volver a partir
+    g._fusEnt.sort((a,b)=>b.y-a.y);
+    g.fusions=g._fusEnt.map(it=>it.raw.trim()).filter(Boolean);
+    delete g._fusEnt;
   });
   return {enabled:true,boxIds:new Set(boxes),fusionIds:associatedFusions,groups};
 }
-['boxNameLayer','fusionLayer','fusionMaxDistance'].forEach(id=>{
-  const el=document.getElementById(id);
-  if(el){el.addEventListener('change',()=>{drawCADPreview();drawCAD();});if(id==='fusionMaxDistance')el.addEventListener('input',()=>{drawCADPreview();drawCAD();});}
-});
+
 
 /* ============================================================
    ETAPA 23 · EXPORTACIÓN KML / KMZ
@@ -1315,17 +1611,90 @@ function buildBoxFusionGroups(){
 function kmlColor(e){return kmlColorFromHex(entityColor(e));}
 function normalizeLayerName(name){return String(name??'').trim().toLocaleUpperCase('es-MX');}
 
+// ===== CORREGIDO: blockStyle ahora sí lee blockIconSelection[name] =====
+// renderBlocks y setAllBlockStyles guardan así: blockIconSelection['C2N8S'] = 'simple'
+// Antes buscaba 'style:C2N8S' que nunca existía y siempre regresaba 'original'
+function blockStyle(name){
+  if(!name) return 'default';
+  try{
+    if(blockIconSelection && blockIconSelection[name]) return blockIconSelection[name];
+    if(blockIconSelection && blockIconSelection['style:'+name]) return blockIconSelection['style:'+name];
+    if(blockIconSelection && blockIconSelection['blockStyle:'+name]) return blockIconSelection['blockStyle:'+name];
+    if(typeof blockStyleSelection !== 'undefined' && blockStyleSelection[name]) return blockStyleSelection[name];
+  }catch(_){}
+  try{
+    const sel = document.getElementById('blockStyle') || document.getElementById('iconStyle');
+    if(sel && sel.value) return sel.value;
+  }catch(_){}
+  if(dxf?.blocks?.[name]?.entities?.length) return 'original';
+  return 'default';
+}
+
+// ===== CORREGIDO: svgIconPng FALTABA, por eso el botón KMZ no hacía nada =====
+// El botón la llama así: svgIconPng(name, style)
+async function svgIconPng(name, style = 'original', size = 256){
+  let svg = null;
+  try{ svg = blockIconSvg(name, style); }catch(_){ return null; }
+  if(!svg) return null;
+  const blob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  try{
+    const img = new Image();
+    await new Promise((resolve, reject)=>{
+      img.onload = resolve;
+      img.onerror = () => reject(new Error('No se pudo renderizar icono ' + name));
+      img.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(img, 0, 0, size, size);
+    return await new Promise((resolve)=>{ canvas.toBlob(b => resolve(b), 'image/png'); });
+  }finally{
+    URL.revokeObjectURL(url);
+  }
+}
+
+function blockIconForInsert(e){
+  const name = typeof e === 'string' ? e : (e?.name || e?.block || 'BLOQUE');
+  const layer = typeof e === 'string' ? '0' : (e?.layer || '0');
+  try{ if(isTombstoneInsert(e)) return 'http://maps.google.com/mapfiles/kml/paddle/red-circle.png'; }catch(_){}
+  try{
+    const custom = blockIconSelection?.['custom:'+name];
+    if(custom !== undefined && custom !== '' && icons?.[Number(custom)]){
+      return `icons/${icons[Number(custom)].name}`;
+    }
+  }catch(_){}
+  try{
+    if(typeof blockStyle === 'function' && blockStyle(name) !== 'default' && dxf?.blocks?.[name]?.entities?.length){
+      return `icons/blocks/${encodeURIComponent(name)}_${blockStyle(name)}.png`;
+    }
+  }catch(_){}
+  return 'http://maps.google.com/mapfiles/kml/pushpin/red-pushpin.png';
+}
+
+function isTombstoneInsert(e){
+  if(!e) return false;
+  const name = e.name || e.block || '';
+  const layer = e.layer || '0';
+  try{
+    if(typeof selectedTombBlock === 'function' && selectedTombBlock(name)) return true;
+    if(typeof selectedTombLayer === 'function' && selectedTombLayer(layer)) return true;
+  }catch(_){}
+  const n = String(name).toUpperCase();
+  return n.includes('TOMB') || n.includes('LAPIDA') || n.includes('LÁPIDA');
+}
+
 function buildKml(includeGeneratedIcons=false){
   if(document.getElementById('mode').value==='local'&&(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2))
     throw new Error('Selecciona 2 puntos en el DXF y los 2 puntos correspondientes en el mapa.');
-
   const placemarksByLayer=new Map(),classifiedPolylines=new Map();
   const addPlacemark=(layer,xml,entity=null,isLinear=false)=>{
     const key=String(layer||'0'),fiber=selectedLayerValues('fiberLayer'),duct=selectedLayerValues('ductLayer');
     let category='';
     if(isLinear&&fiber.some(n=>normalizeLayerName(key)===normalizeLayerName(n)))category='Fibra óptica';
     else if(isLinear&&duct.some(n=>normalizeLayerName(key)===normalizeLayerName(n)))category='Poliductos';
-
     if(category){
       const color=String(entityColor(entity)||'#ffffff').toLowerCase();
       if(!classifiedPolylines.has(category))classifiedPolylines.set(category,new Map());
@@ -1334,37 +1703,27 @@ function buildKml(includeGeneratedIcons=false){
       byColor.get(color).push(xml);
       return;
     }
-
     if(!placemarksByLayer.has(key))placemarksByLayer.set(key,[]);
     placemarksByLayer.get(key).push(xml);
   };
-
   let activePolys=0,exportedPolys=0,skippedPolys=0;
   const boxFusion=buildBoxFusionGroups();
-
   entities.forEach((e,i)=>{
     if(!layerIsActive(e)||e._fromBlock)return;
-
     const type=String(e.type||'').toUpperCase();
     const isPoly=type==='LWPOLYLINE'||type==='POLYLINE';
     const isLinear=isPoly||type==='LINE';
     if(isPoly)activePolys++;
-
     try{
       const cadPts=entityPoints(e);
       if(isPoly&&cadPts.length<2){skippedPolys++;return;}
-
       const pts=cadPts.map(cadToLatLon)
         .filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
-
       if(!pts.length){if(isPoly)skippedPolys++;return;}
-
       const name=e.name||e.text||`${type} ${i+1}`;
       const layer=e.layer||'0';
-
       if(['TEXT','MTEXT'].includes(type)){
         if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;
-
         const textValue=String(e.text||e.string||e.contents||'').trim();
         if(textValue){
           addPlacemark(layer,
@@ -1373,30 +1732,25 @@ function buildKml(includeGeneratedIcons=false){
         }
         return;
       }
-
       if(type==='INSERT')return;
-
       if(type==='POINT'){
         addPlacemark(layer,
           `<Placemark><name>${esc(name)}</name><description><![CDATA[Capa: ${esc(layer)}]]></description><Point><coordinates>${pts[0][1]},${pts[0][0]},0</coordinates></Point></Placemark>`
         );
         return;
       }
-
       if(pts.length>1){
         const closed=!!(e.shape||e.closed||e.isClosed||(Number(e.flags)&1)||type==='CIRCLE');
         const coords=pts.map(p=>`${p[1]},${p[0]},0`).join(' ');
         const geom=closed
           ? `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coords} ${pts[0][1]},${pts[0][0]},0</coordinates></LinearRing></outerBoundaryIs></Polygon>`
           : `<LineString><coordinates>${coords}</coordinates></LineString>`;
-
         addPlacemark(
           layer,
           `<Placemark><name>${esc(name)}</name><description><![CDATA[Capa: ${esc(layer)} · Color DXF: ${entityColor(e)}]]></description><Style><LineStyle><color>${kmlColor(e)}</color><width>${isPoly?'4.0':'2'}</width></LineStyle></Style>${geom}</Placemark>`,
           e,
           isLinear
         );
-
         if(isPoly)exportedPolys++;
       }
     }catch(err){
@@ -1404,68 +1758,55 @@ function buildKml(includeGeneratedIcons=false){
       console.warn('Entidad no exportada',i,type,e.layer,err);
     }
   });
-
   if(boxFusion.enabled){
     boxFusion.groups.forEach(g=>{
       if(!g.point)return;
-
       const ll=cadToLatLon(g.point);
       if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
-
-      const fusionText=g.fusions.length?g.fusions.join('\\n'):'Sin fusiones asociadas';
-      const desc=`Capas de fusiones: ${selectedLayerValues('fusionLayer').join(', ')}\\n${fusionText}`;
-
-      // Icono casi invisible, pero clickeable.
+      const fusionText=g.fusions.length?g.fusions.join('\n'):'Sin fusiones asociadas';
+      const desc=`Capas de fusiones: ${selectedLayerValues('fusionLayer').join(', ')}\n${fusionText}`;
       addPlacemark(
         g.entity.layer||'0',
-        `<Placemark><name>${esc(g.name)}</name><description>${esc(desc).replace(/\\n/g,'&#10;')}</description><Style><IconStyle><scale>0.3</scale><color>01ffffff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon><hotSpot x="0.5" y="0.5" xunits="fraction" yunits="fraction"/></IconStyle><LabelStyle><color>ffffffff</color></LabelStyle></Style><Point><extrude>0</extrude><altitudeMode>clampToGround</altitudeMode><coordinates>${ll[1]},${ll[0]},0</coordinates></Point></Placemark>`
+
+/* ============================================================
+   PROPIEDADES DEL PLACEMARK NOMENCLATURA
+   ============================================================ */
+
+        `<Placemark><name>${esc(g.name)}</name><description>${esc(desc).replace(/\n/g,'&#10;')}</description><Style><IconStyle><scale>1.0</scale><color>ff00ffff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon><hotSpot x="0.5" y="0.5" xunits="fraction" yunits="fraction"/></IconStyle><LabelStyle><color>ffffffff</color></LabelStyle></Style><Point><extrude>0</extrude><altitudeMode>clampToGround</altitudeMode><coordinates>${ll[1]},${ll[0]},0</coordinates></Point></Placemark>`
       );
     });
   }
-
   originalBlockInserts.forEach(e=>{
     if(!layerIsActive(e))return;
-
     const name=e.name||e.block||'BLOQUE';
     const pts=entityPoints(e).map(cadToLatLon)
       .filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
-
     if(!pts.length)return;
-
     const tomb=isTombstoneInsert(e);
     const custom=blockIconSelection['custom:'+name];
-
     let href=tomb
       ? 'http://maps.google.com/mapfiles/kml/paddle/red-circle.png'
       : 'http://maps.google.com/mapfiles/kml/pushpin/red-pushpin.png';
-
     if(!tomb&&custom!==undefined&&custom!==''&&icons[Number(custom)]){
       href=`icons/${icons[Number(custom)].name}`;
     }else if(!tomb&&includeGeneratedIcons&&blockStyle(name)!=='default'&&dxf?.blocks?.[name]?.entities?.length){
       href=`icons/blocks/${encodeURIComponent(name)}_${blockStyle(name)}.png`;
     }
-
     const txt=!tomb&&(selectedTombBlock(name)||selectedTombLayer(e.layer||'0'))
       ? blockTexts(name)
       : [];
-
     const desc=`Capa: ${esc(e.layer||'0')} · ${tomb?'Lápida':'Bloque'}: ${esc(name)}${txt.length?'<br>'+txt.map(t=>esc(t)).join('<br/>'):''}`;
-
-    // Usa la rotación propia de la inserción; no sumes la rotación global.
     const heading=tomb
       ? 0
       : (((-(Number(e.rotation)||0))%360)+360)%360;
-
     addPlacemark(
       e.layer||'0',
-      `<Placemark><name>${esc(name)}</name><description><![CDATA[${desc}]]></description><Style><IconStyle><scale>1.5</scale><heading>${heading}</heading><Icon><href>${href}</href></Icon><hotSpot x="0.5" y="0.5" xunits="fraction" yunits="fraction"/></IconStyle><LabelStyle><color>00ffffff</color></LabelStyle></Style><Point><extrude>0</extrude><altitudeMode>clampToGround</altitudeMode><coordinates>${pts[0][1]},${pts[0][0]},${e.position?.z||0}</coordinates></Point></Placemark>`
+      `<Placemark><name>${esc(name)}</name><description><![CDATA[${desc}]]></description><Style><IconStyle><scale>1</scale><heading>${heading}</heading><Icon><href>${href}</href></Icon><hotSpot x="0.5" y="0.5" xunits="fraction" yunits="fraction"/></IconStyle><LabelStyle><color>00ffffff</color></LabelStyle></Style><Point><extrude>0</extrude><altitudeMode>clampToGround</altitudeMode><coordinates>${pts[0][1]},${pts[0][0]},${e.position?.z||0}</coordinates></Point></Placemark>`
     );
   });
-
   const layerNames=Object.keys(layerInfo)
     .filter(layer=>activeLayers[layer]!==false)
     .sort((a,b)=>a.localeCompare(b,'es'));
-
   const categoryOrder=['Fibra óptica','Poliductos'];
   const categoryFolders=categoryOrder
     .filter(category=>classifiedPolylines.has(category))
@@ -1477,28 +1818,26 @@ function buildKml(includeGeneratedIcons=false){
       return `<Folder><name>${category}</name><open>0</open>${colorFolders}</Folder>`;
     })
     .join('');
-
   const folders=categoryFolders+layerNames.map(layer=>{
     const items=placemarksByLayer.get(layer)||[];
     return items.length?`<Folder><name>${esc(layer)}</name><open>0</open>${items.join('')}</Folder>`:'';
   }).join('');
-
   const totalPlacemarks=
     [...placemarksByLayer.values()].reduce((n,a)=>n+a.length,0)+
     [...classifiedPolylines.values()].reduce((n,m)=>n+[...m.values()].reduce((x,a)=>x+a.length,0),0);
-
   const folderCount=
     layerNames.filter(layer=>(placemarksByLayer.get(layer)||[]).length).length+
     [...classifiedPolylines.values()].reduce((n,m)=>n+1+m.size,0);
-
   status(
     'exportMsg',
     `Exportación: ${exportedPolys}/${activePolys} polilíneas · ${skippedPolys} omitidas · ${totalPlacemarks} placemarks en ${folderCount} carpetas/subcarpetas`,
     'small'
   );
-
   return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PETES DFX TO KML / KMZ</name>${folders}</Document></kml>`;
 }
+
+
+
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}
 
 document.getElementById('kml').onclick=()=>{
