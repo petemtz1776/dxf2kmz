@@ -519,7 +519,6 @@ analyze.addEventListener('click',async()=>{
     Object.keys(layerInfo).forEach(n=>activeLayers[n]=true);
     renderLayers();
     updateControlStatus();
-    // CALCULAR EXTENT SIN SPREAD - CORREGIDO
     let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
     let hasPt=false;
     const feedPts=(arr)=>{
@@ -551,14 +550,12 @@ analyze.addEventListener('click',async()=>{
   }
 });
 
-
 /* ============================================================
    ETAPA 9 · COLORES Y CAPAS
    ============================================================ */
 function rgbHexFromTrueColor(value){const n=Number(value);if(!Number.isFinite(n))return null;return '#'+(n>>>0).toString(16).padStart(6,'0').slice(-6);}
 function aciHex(index){const i=Math.abs(Number(index));const fixed={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',30:'#ff7f00',132:'#00a5ff'};return fixed[i]||null;}
 function layerColorReal(name){const layers=dxf?.tables?.layer?.layers||{};const l=layers[name]||layers[String(name).toUpperCase()]||{};if(l.trueColor!=null)return rgbHexFromTrueColor(l.trueColor);if(l.color!=null)return aciHex(l.color)||layerColor(name);if(l.colorIndex!=null)return aciHex(l.colorIndex)||layerColor(name);return layerColor(name);}
-
 
 function entityColor(e){
   if(!e) return '#ffffff';
@@ -568,13 +565,10 @@ function entityColor(e){
     n = Number(n);
     if(!Number.isFinite(n) || n<0) return null;
     if(n===0) return '#000000';
-    // 16744192 = #ff7f00 naranja, 255 = #0000ff azul, 16711680 = #ff0000 rojo
     const r=(n>>16)&255, g=(n>>8)&255, b=n&255;
     return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
   };
 
-  // Tabla ACI SOLO como último recurso, cuando no hay RGB
-  // OJO: esta tabla tenía el 30 mal (#bfae8c), por eso ya no la usamos primero
   const ACI = [
     '#000000','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffffff','#808080','#c0c0c0',
     '#ff0000','#ff8080','#ffbfbf','#ff0000','#ff8080','#ffbfbf','#800000','#804040','#bf8080','#800000',
@@ -612,16 +606,11 @@ function entityColor(e){
   const isByLayer = Number(e.colorIndex)===256 || Number(e.color)===256;
   const isByBlock = !isByLayer && (Number(e.colorIndex)===0 || (e.colorIndex===undefined && Number(e.color)===0));
 
-  // 1) TrueColor - RGB real, manda sobre todo si no es ByLayer
   if(!isByLayer && !isByBlock && e.trueColor!==undefined && e.trueColor!==null && Number(e.trueColor)!==0){
     const h = rgbIntToHex(e.trueColor);
     if(h) return h;
   }
 
-  // 2) CORREGIDO: e.color como RGB PRIMERO
-  // FIBRA DERIVACION: e.color 16744192 -> #ff7f00 naranja, correcto
-  // C2N16S: e.color 255 -> #0000ff azul, correcto
-  // Antes yo lo ignoraba por ByLayer y caía a la tabla ACI mal
   if(!isByBlock && typeof e.color === 'string' && e.color.startsWith('#')) return e.color;
   if(!isByBlock && e.color!==undefined && e.color!==null && e.color!==''){
     const n = Number(e.color);
@@ -631,15 +620,11 @@ function entityColor(e){
     }
   }
 
-  // 3) Si no hay RGB, ahí sí usa colorIndex con tabla ACI
   if(!isByLayer && !isByBlock && e.colorIndex!==undefined && e.colorIndex!==null && e.colorIndex!==''){
     const n = Number(e.colorIndex);
     if(Number.isFinite(n) && n>0 && n!==256 && ACI[n]) return ACI[n];
   }
 
-  // 4) Color de la capa - RGB de la capa PRIMERO, no su ACI
-  // FIBRA DERIVACION capa: color 16744192 -> #ff7f00 naranja, correcto
-  // Antes usaba su colorIndex 30 con tabla mal -> #bfae8c beige, incorrecto
   if(e.layer){
     let lay = null;
     try{
@@ -669,8 +654,6 @@ function entityColor(e){
 
   return '#ffffff';
 }
-
-
 
 function kmlColorFromHex(hex,alpha='ff'){const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);}
 function layerColor(name){const palette=['#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff','#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'];let names=Object.keys(layerInfo).sort(),idx=Math.max(0,names.indexOf(name));return palette[idx%palette.length];}
@@ -799,16 +782,37 @@ function selectedTombBlock(name){return !!tombBlockSelection[name||'BLOQUE'];}
 function selectedTombLayer(layer){return !!tombLayerSelection[layer||'0'];}
 function blockTexts(name){return entities.filter(e=>e._fromBlock===(name||'BLOQUE')&&layerIsActive(e)&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())).map(e=>String(e.text||e.string||e.contents||'').trim()).filter(Boolean);}
 
+// <-- CORREGIDO 1: FORMATO UNICO PARA MAPA Y KML
+// Mapa y KML DEBEN usar esta misma funcion, si no nunca se van a ver igual.
+// g.fusions ya son strings como "(AZ-AQ)(SP1)", NO objetos {izq,der}
+function formatBoxFusions(g){
+  if(!g || !g.fusions || !g.fusions.length) return 'Sin fusiones asociadas';
+  return g.fusions.map(r=>{
+    if(typeof r === 'string') return r;
+    if(r && r.izq !== undefined) return `${r.izq||''}${r.der||''}${r.extra||''}`.trim();
+    return String(r||'');
+  }).filter(Boolean).join('\n');
+}
+function formatBoxFusionsHTML(g){
+  return esc(formatBoxFusions(g)).replaceAll('\n','<br>');
+}
+function formatBoxDescription(g){
+  return `Capas de fusiones: ${selectedLayerValues('fusionLayer').join(', ')}\n${formatBoxFusions(g)}`;
+}
+
 /* ============================================================
    ETAPA 12 · RENDER EN MAPA (LAYER CAD)
    ============================================================ */
+
 function drawCAD(){
   layerCAD.clearLayers();if(!entities.length)return;
+  const boxFusion = buildBoxFusionGroups();
   const mode=document.getElementById('mode').value;
   if(mode==='local'&&(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2)){
     status('anchorStatus','Faltan los 2 puntos CAD y sus 2 ubicaciones en el mapa.','small');
     return;
   }
+
   let activePoly=0,drawnPoly=0,failedPoly=0,drawnOther=0;
   entities.forEach((e,i)=>{
     if(metrajeShowMissingOnly&&!metrajeMissingLines.has(e)&&!(['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&selectedLayerValues('distanceLayer').includes(e.layer||'0')))return;
@@ -822,15 +826,11 @@ function drawCAD(){
       const pts=cadPts.map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
       if(!pts.length){if(isPoly)failedPoly++;return;}
       const color=entityColor(e);
+      // <-- DEFINITIVO MAPA 1: en el mapa NO dibujar NINGUN TEXT / MTEXT suelto.
+      // Eran cientos con rotacion 90 como "REALIZAR FUSION LINEAL" y hacian la mancha.
+      // La info ya esta en el KML y en el popup de la caja amarilla.
+      // No se recorta, no se dobla, simplemente no se dibuja.
       if(['TEXT','MTEXT'].includes(type)){
-        if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;
-        const lines=cadTextToLines(e.text||e.string||e.contents||'');
-        if(lines.length){
-          const rot=cadTextRotation(e);
-          const html=lines.map(line=>`<div style="display:block;white-space:pre;line-height:1.15;margin:0;padding:0">${esc(line)}</div>`).join('');
-          L.marker(pts[0],{interactive:false,icon:L.divIcon({className:'cad-text-label',html:`<div style="display:inline-block;white-space:normal;color:${color};font-size:10px;line-height:1.15;text-shadow:1px 1px 2px #000,-1px -1px 2px #000;transform:rotate(${-rot}deg);transform-origin:left bottom;margin:0;padding:0">${html}</div>`,iconSize:null})}).addTo(layerCAD);
-          drawnOther++;
-        }
         return;
       }
       if(type==='INSERT'){
@@ -856,7 +856,7 @@ function drawCAD(){
       if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
       const marker=L.circleMarker(ll,{radius:5,color:'#ffd166',weight:2,fillColor:'#17263a',fillOpacity:1});
       marker.bindTooltip(esc(g.name),{permanent:true,direction:'top',offset:[0,-5],className:'box-fusion-label'});
-      marker.bindPopup(`<b>Caja:</b> ${esc(g.name)}<br><b>Layer de caja:</b> ${esc(g.entity.layer||'0')}<br><b>Layers de fusiones:</b> ${esc(selectedLayerValues('fusionLayer').join(', '))}<hr>${g.fusions.length?g.fusions.map(r=>esc(r.izq||'')+' &nbsp; '+esc(r.der||'')).join('<br>'):'Sin fusiones asociadas'}`);
+      marker.bindPopup(`<b>Caja:</b> ${esc(g.name)}<br><b>Layer de caja:</b> ${esc(g.entity.layer||'0')}<br><b>Layers de fusiones:</b> ${esc(selectedLayerValues('fusionLayer').join(', '))}<hr>${formatBoxFusionsHTML(g)}`);
       marker.addTo(layerCAD);drawnOther++;
     });
   }
@@ -864,9 +864,12 @@ function drawCAD(){
     if(!layerIsActive(e))return;
     const name=e.name||e.block||'BLOQUE',pts=entityPoints(e).map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     if(!pts.length)return;
-    const tomb=isTombstoneInsert(e),bi=tomb?null:blockIconForInsert(e);let marker;
+    // <-- DEFINITIVO MAPA 2: NO usar icono SVG del bloque en el mapa.
+    // El SVG trae adentro todos los TEXT del bloque y hacia los cuadros blancos gigantes.
+    // Solo puntito, igual que las cajas.
+    const tomb=isTombstoneInsert(e);
+    let marker;
     if(tomb)marker=L.circleMarker(pts[0],{radius:4,color:'#ff2020',weight:2,fillColor:'#ff2020',fillOpacity:1});
-    else if(bi)marker=L.marker(pts[0],{icon:L.divIcon({className:'generated-block-icon',html:`<img src="${bi.url}" style="width:${bi.width}px;height:${bi.height}px;object-fit:contain;transform:rotate(${-bi.rotation}eg);transform-origin:center;filter:drop-shadow(0 0 1px #fff)">`,iconSize:[bi.width,bi.height],iconAnchor:[bi.width/2,bi.height/2]})});
     else marker=L.circleMarker(pts[0],{radius:5,color:'#ffcc44',fillColor:'#ffcc44',fillOpacity:1});
     const txt=!tomb&&(selectedTombBlock(name)||tombLayerSelection[e.layer||'0'])?blockTexts(name):[];
     marker.bindPopup(`<b>${tomb?'Lápida':'Bloque'}:</b> ${esc(name)}<br><b>Capa:</b> ${esc(e.layer||'0')}${txt.length?`<hr/><b>Información:</b><br/>${txt.map(t=>esc(t)).join('<br/>')}`:''}`).addTo(layerCAD);
@@ -875,6 +878,7 @@ function drawCAD(){
   status('summary',`${entities.length} entidades · ${Object.keys(layerInfo).length} capas · Polilíneas activas: ${drawnPoly}/${activePoly} dibujadas${failedPoly?` · ${failedPoly} no procesadas`:''}`);
   if(mode!=='local'&&layerCAD.getLayers().length){try{map.fitBounds(layerCAD.getBounds(),{padding:[30,30],maxZoom:18});}catch(e){}}
 }
+
 
 /* ============================================================
    ETAPA 13 · INTERACCIÓN CON EL MAPA SATELITAL
@@ -994,6 +998,44 @@ function drawCADPreview(){
   cadCtx.fillStyle='#07101b';cadCtx.fillRect(0,0,width,height);
   if(!extent)return;
   const boxFusion=buildBoxFusionGroups(),tr=cadTransform(),xy=p=>[tr.ox+(p.x-extent.minX)*tr.scale,tr.oy+(extent.maxY-p.y)*tr.scale];
+
+  // <-- CORREGIDO: capas de caja / fusion para ocultar SIEMPRE en el preview,
+  // aunque boxFusion.enabled sea false
+  const _boxLayers = selectedLayerValues('boxNameLayer');
+  const _fusionLayers = selectedLayerValues('fusionLayer');
+  const _isBoxOrFusionLayer = (layer)=> _boxLayers.includes(layer||'0') || _fusionLayers.includes(layer||'0');
+
+  // <-- CORREGIDO: helper para doblar texto por ancho en pixeles, no por caracteres
+  const wrapText = (ctx, text, maxW)=>{
+    const words = String(text||'').split(/\s+/).filter(Boolean);
+    if(!words.length) return [];
+    const out=[]; let cur='';
+    words.forEach(w=>{
+      // Si una sola palabra es larguisima como "(AZ-AQ)(SP1)(SP1-AZ)(SP2)..." partela por pedazos
+      if(ctx.measureText(w).width > maxW){
+        if(cur){ out.push(cur); cur=''; }
+        // partir la palabra larga en trozos que si quepan
+        let resto=w;
+        while(resto.length){
+          let take=resto.length;
+          while(take>1 && ctx.measureText(resto.slice(0,take)).width > maxW) take--;
+          out.push(resto.slice(0,take));
+          resto=resto.slice(take);
+        }
+        return;
+      }
+      const test = cur ? cur+' '+w : w;
+      if(ctx.measureText(test).width > maxW){
+        out.push(cur);
+        cur=w;
+      } else {
+        cur=test;
+      }
+    });
+    if(cur) out.push(cur);
+    return out;
+  };
+
   entities.forEach(e=>{
     if(metrajeShowMissingOnly&&!metrajeMissingLines.has(e)&&!(['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&selectedLayerValues('distanceLayer').includes(e.layer||'0')))return;
     if(!layerIsActive(e))return;
@@ -1001,14 +1043,36 @@ function drawCADPreview(){
     const ps=entityPoints(e).filter(validCADPoint);if(!ps.length)return;
     cadCtx.strokeStyle=entityColor(e);cadCtx.fillStyle=entityColor(e);cadCtx.lineWidth=Math.max(1,devicePixelRatio);
     if(['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())){
+      // <-- CORREGIDO 1: si es caja o fusion, NUNCA dibujar el texto suelto.
+      // La caja ya se dibuja abajo como punto amarillo con su nombre.
+      // Antes solo se ocultaba si boxFusion.enabled, por eso salia la mancha.
       if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;
+      if(_isBoxOrFusionLayer(e.layer||'0'))return;
+      // Tambien si el texto en si parece caja/fusion, ocultarlo aunque la capa no este seleccionada
+      const _rawPreview = cadTextToLines(e.text||e.string||e.contents||'').join(' ');
+      if(/TIJH[0-9A-Z]+/i.test(_rawPreview))return;
+      if(/\([^)]+\)\([^)]+\)/.test(_rawPreview))return;
+
       const [tx,ty]=xy(ps[0]),lines=cadTextToLines(e.text||e.string||e.contents||''),rot=-cadTextRotation(e)*Math.PI/180;
       cadCtx.fillStyle=entityColor(e);
-      cadCtx.font=`${Math.max(7,Number(e.height||e.textHeight||1)*tr.scale)}px sans-serif`;
+      // <-- CORREGIDO 2: fuente limitada. Antes era height*tr.scale sin limite y se hacia gigante.
+      const _fs = Math.min(13*devicePixelRatio, Math.max(7*devicePixelRatio, Number(e.height||e.textHeight||1)*tr.scale));
+      cadCtx.font=`${_fs}px sans-serif`;
       cadCtx.textBaseline='bottom';
       cadCtx.save();cadCtx.translate(tx,ty);cadCtx.rotate(rot);
-      const lineH=Math.max(7,Number(e.height||e.textHeight||1)*tr.scale);
-      lines.forEach((line,i)=>cadCtx.fillText(line,0,-i*lineH));
+      const lineH=Math.max(8*devicePixelRatio, _fs*1.25);
+      // <-- CORREGIDO 3: doblar por ancho max 200px y max 3 renglones
+      const maxW = 200*devicePixelRatio;
+      let dibujar=[];
+      lines.forEach(line=>{
+        dibujar.push(...wrapText(cadCtx, line, maxW));
+      });
+      // Max 3 renglones, si hay mas pon "..."
+      if(dibujar.length>3){
+        dibujar = dibujar.slice(0,3);
+        dibujar[2] = dibujar[2].slice(0, Math.max(0, dibujar[2].length-3)) + '...';
+      }
+      dibujar.forEach((line,i)=>cadCtx.fillText(line,0,-i*lineH));
       cadCtx.restore();return;
     }
     if(e.type==='INSERT'){
@@ -1058,6 +1122,7 @@ function drawCADPreview(){
   drawMetrajePolygonOverlay();
 }
 
+
 function drawMetrajePolygonOverlay(){
   const polys=[{pts:metrajePolygon,color:'#36d7ff',fill:'rgba(54,215,255,.16)'},{pts:polyMeasurePolygon,color:'#ffcf5a',fill:'rgba(255,207,90,.16)'}];
   if(!cadCtx||!extent)return;
@@ -1087,6 +1152,8 @@ document.getElementById('fit').onclick=()=>{
 };
 ['mode','zone','hemisphere','scale','rotation'].forEach(id=>document.getElementById(id).addEventListener('change',drawCAD));
 window.addEventListener('resize',drawCADPreview);
+
+
 
 /* ============================================================
    ETAPA 16 · GENERACIÓN DE ICONOS SVG DE BLOQUES
@@ -1138,22 +1205,16 @@ function blockIconSvg(name,variant='original'){
     return [];
   };
 
-  // ===== CORREGIDO C1TK1SA: color ACI directo, no color del layer =====
   const aciToHex=(aci)=>{
     const t={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',10:'#ff0000',30:'#ff7f00',40:'#ffff00',50:'#00ff00',70:'#00ffff',110:'#ff00ff',130:'#ff7f7f',150:'#7f7fff',170:'#ffbf00',200:'#ff00ff'};
     return t[aci]||null;
   };
   const getIconColor=(e)=>{
-    // 1) Si la entidad trae su propio color ACI, ESE es el bueno, no el del layer
-    // Así las rayas blancas (7) quedan blancas aunque el layer sea violeta
     if(e && Number.isFinite(Number(e.color)) && Number(e.color)>0 && Number(e.color)!==256){
       const h = aciToHex(Number(e.color));
       if(h) return h;
-      // Si es un ACI que no está en la tabla, usa entityColor
       try{ const c=entityColor(e); if(c) return c; }catch(_){}
     }
-    // 2) Si es ByLayer (256) o ByBlock (0) o sin color, ahí sí usa el layer
-    // Pero para C1TK1SA las rayas son LINE blancas, no ByLayer
     if(e && e.type && String(e.type).toUpperCase()==='LINE' && name==='C1TK1SA'){
       return '#ffffff';
     }
@@ -1210,8 +1271,6 @@ function blockIconSvg(name,variant='original'){
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 ${viewW} ${viewH}">${shapes}</svg>`;
 }
-
-
 
 /* ============================================================
    ETAPA 17 · GESTIÓN DE ICONOS PERSONALIZADOS
@@ -1299,88 +1358,13 @@ function renderBoxFusionLayers(){
 }
 function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'').join('\n').trim();}
 
-// MISMA CAPA: agrupa por posición, no por capa
-// Cada tabla independiente está junta, y separada de las otras por un hueco
-// Misma capa, varias cajas: parte por nombre de caja, no por distancia
-
-function buildFusionTables(entities){
-  const fusionLayers = selectedLayerValues('fusionLayer');
-  const boxLayers = selectedLayerValues('boxNameLayer');
-  if(!fusionLayers.length) return [];
-
-  // 1) CAJAS - solo de boxNameLayer
-  const cajas = (entities||[])
-    .filter(e => boxLayers.includes(e.layer))
-    .map(e=>{
-      const raw = textOfEntity(e).trim();
-      const m = raw.match(/TIJH[0-9A-Z]+/i);
-      if(!m) return null;
-      return {
-        nombre: m[0].toUpperCase(),
-        x: e.position?.x ?? e.insertionPoint?.x ?? e.startPoint?.x ?? 0,
-        y: e.position?.y ?? e.insertionPoint?.y ?? e.startPoint?.y ?? 0,
-      };
-    })
-    .filter(Boolean);
-
-  // 2) FUSIONES - solo de fusionLayer
-  const fusiones = (entities||[])
-    .filter(e => fusionLayers.includes(e.layer))
-    .map(e=>{
-      const raw = textOfEntity(e).trim();
-      if(!raw) return null;
-      if(raw.toUpperCase()==='FUSIONES' || raw.toUpperCase().startsWith('CAPAS')) return null;
-      if(/TIJH[0-9A-Z]+/i.test(raw)) return null;
-      return {
-        raw,
-        x: e.position?.x ?? e.insertionPoint?.x ?? e.startPoint?.x ?? 0,
-        y: e.position?.y ?? e.insertionPoint?.y ?? e.startPoint?.y ?? 0,
-      };
-    })
-    .filter(Boolean);
-
-  if(!fusiones.length) return cajas.map(c=>({ nombre: c.nombre, x: c.x, y: c.y, items: [] }));
-
-  // 3) ARREGLO CLAVE: No agrupes fusiones entre sí.
-  // Cada fusión se le asigna a SU caja más cercana, una por una.
-  // Así la fusión (SP1-AZ) se va con T12 y no con T2D1, aunque las tablas estén pegadas.
-  const porCaja = cajas.map(()=>[]);
-  fusiones.forEach(f=>{
-    let mejorIdx = -1, mejorDist = Infinity;
-    cajas.forEach((caja, idx)=>{
-      const d = Math.hypot(f.x - caja.x, f.y - caja.y);
-      if(d < mejorDist){ mejorDist = d; mejorIdx = idx; }
-    });
-    if(mejorIdx >= 0) porCaja[mejorIdx].push(f);
-  });
-
-  // 4) Arma la tabla de cada caja y parea por FILA (misma Y = misma fila)
-  // En CAD (AZ-AZ) y (NA-AZ)F2 están en la misma Y, por eso van juntos
-  const resultado = cajas.map((caja, idx)=>{
-    const lista = porCaja[idx].sort((a,b)=> (b.y - a.y) || (a.x - b.x));
-
-    const filas = [];
-    lista.forEach(f=>{
-      let fila = filas.find(r=> Math.abs(r.y - f.y) < 3);
-      if(!fila){ fila = { y: f.y, cols: [] }; filas.push(fila); }
-      fila.cols.push(f);
-    });
-
-    const items = filas.map(f=>{
-      f.cols.sort((a,b)=> a.x - b.x);
-      return {
-        izquierda: f.cols[0]?.raw || '',
-        derecha: f.cols[1]?.raw || ''
-      };
-    });
-
-    return { nombre: caja.nombre, x: caja.x, y: caja.y, items };
-  });
-
-  return resultado.filter(t=> t.items.length || t.nombre);
+// <-- CORREGIDO: esta funcion vieja ya NO se usa. La buena es buildBoxFusionGroups().
+// Si la dejas viva y alguien la llama, te va a dar otro resultado diferente al mapa y al KML.
+// Por eso ahora solo delega a la buena, para que NUNCA haya 2 resultados distintos.
+function buildFusionTables(){
+  const r = buildBoxFusionGroups();
+  return (r.groups||[]).map(g=>({ nombre: g.name, x: g.point?.x||0, y: g.point?.y||0, items: (g.fusions||[]).map(f=>({ izquierda: f, derecha: '' })) }));
 }
-
-
 
 /* ============================================================
    ETAPA 20 · METRAJE (DISTANCIAS)
@@ -1565,7 +1549,6 @@ function buildBoxFusionGroups(){
     const rawFull=String(textOfEntity(fe)||'').trim();
     if(!rawFull) return;
 
-    // 1. Partir por \P, \n, ^J, saltos - pero no basta, porque en 1 linea vienen varias
     const pedazos=rawFull.split(/\\P|\\n|\^J|\r?\n/).map(s=>s.trim()).filter(Boolean);
     let tokens=[];
     pedazos.forEach(p=>{
@@ -1573,18 +1556,15 @@ function buildBoxFusionGroups(){
       if(/^F\d+$/i.test(p)) return;
       if(u==='FUSIONES'||u.startsWith('CAPAS')) return;
       if(/^TIJH[0-9A-Z]+/i.test(p)) return;
-      // 2. Extraer CADA fusion: (XXX)(YYY)F1  - en 1 linea puede haber 8
       const encontrados=[...p.matchAll(/\([^)]+\)\([^)]+\)F?\d*/g)].map(m=>m[0].trim()).filter(Boolean);
       if(encontrados.length){
         tokens.push(...encontrados);
       } else if(p){
-        // texto sin parentesis, ej: REALIZAR FUSION LINEAL
         tokens.push(p);
       }
     });
     if(!tokens.length) return;
 
-    // 3. Asociar a la caja mas cercana, cada token como 1 fusion
     let best=null,bestD=Infinity;
     groups.forEach(g=>{if(!g.point)return;const d=Math.hypot(fp.x-g.point.x,fp.y-g.point.y);if(d<bestD){bestD=d;best=g;}});
     if(best&&(maxDist===0||bestD<=maxDist)){
@@ -1596,7 +1576,6 @@ function buildBoxFusionGroups(){
   });
 
   groups.forEach(g=>{
-    // Ya cada _fusEnt es 1 fusion limpia, no hay que volver a partir
     g._fusEnt.sort((a,b)=>b.y-a.y);
     g.fusions=g._fusEnt.map(it=>it.raw.trim()).filter(Boolean);
     delete g._fusEnt;
@@ -1604,6 +1583,24 @@ function buildBoxFusionGroups(){
   return {enabled:true,boxIds:new Set(boxes),fusionIds:associatedFusions,groups};
 }
 
+// <-- CORREGIDO: respaldo por si este pedazo se pega sin el pedazo anterior.
+// Si ya existe formatBoxDescription del pedazo anterior, NO se vuelve a definir.
+if(typeof formatBoxFusions !== 'function'){
+  var formatBoxFusions = function(g){
+    if(!g || !g.fusions || !g.fusions.length) return 'Sin fusiones asociadas';
+    return g.fusions.map(r=> typeof r==='string'? r : String(r||'')).filter(Boolean).join('\n');
+  };
+}
+if(typeof formatBoxDescription !== 'function'){
+  var formatBoxDescription = function(g){
+    return `Capas de fusiones: ${selectedLayerValues('fusionLayer').join(', ')}\n${formatBoxFusions(g)}`;
+  };
+}
+if(typeof formatBoxFusionsHTML !== 'function'){
+  var formatBoxFusionsHTML = function(g){
+    return esc(formatBoxFusions(g)).replaceAll('\n','<br>');
+  };
+}
 
 /* ============================================================
    ETAPA 23 · EXPORTACIÓN KML / KMZ
@@ -1611,9 +1608,6 @@ function buildBoxFusionGroups(){
 function kmlColor(e){return kmlColorFromHex(entityColor(e));}
 function normalizeLayerName(name){return String(name??'').trim().toLocaleUpperCase('es-MX');}
 
-// ===== CORREGIDO: blockStyle ahora sí lee blockIconSelection[name] =====
-// renderBlocks y setAllBlockStyles guardan así: blockIconSelection['C2N8S'] = 'simple'
-// Antes buscaba 'style:C2N8S' que nunca existía y siempre regresaba 'original'
 function blockStyle(name){
   if(!name) return 'default';
   try{
@@ -1630,8 +1624,6 @@ function blockStyle(name){
   return 'default';
 }
 
-// ===== CORREGIDO: svgIconPng FALTABA, por eso el botón KMZ no hacía nada =====
-// El botón la llama así: svgIconPng(name, style)
 async function svgIconPng(name, style = 'original', size = 256){
   let svg = null;
   try{ svg = blockIconSvg(name, style); }catch(_){ return null; }
@@ -1763,16 +1755,13 @@ function buildKml(includeGeneratedIcons=false){
       if(!g.point)return;
       const ll=cadToLatLon(g.point);
       if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
-      const fusionText=g.fusions.length?g.fusions.join('\n'):'Sin fusiones asociadas';
-      const desc=`Capas de fusiones: ${selectedLayerValues('fusionLayer').join(', ')}\n${fusionText}`;
+      // <-- CORREGIDO: antes armabas desc a mano con join('\n') + esc + &#10;
+      // Ahora usas LA MISMA funcion que el mapa: formatBoxDescription(g)
+      // Y la description va en CDATA con <br>, igual que el popup del mapa
+      const descHtml = esc(formatBoxDescription(g)).replaceAll('\n','<br>');
       addPlacemark(
         g.entity.layer||'0',
-
-/* ============================================================
-   PROPIEDADES DEL PLACEMARK NOMENCLATURA
-   ============================================================ */
-
-        `<Placemark><name>${esc(g.name)}</name><description>${esc(desc).replace(/\n/g,'&#10;')}</description><Style><IconStyle><scale>1.0</scale><color>ff00ffff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon><hotSpot x="0.5" y="0.5" xunits="fraction" yunits="fraction"/></IconStyle><LabelStyle><color>ffffffff</color></LabelStyle></Style><Point><extrude>0</extrude><altitudeMode>clampToGround</altitudeMode><coordinates>${ll[1]},${ll[0]},0</coordinates></Point></Placemark>`
+        `<Placemark><name>${esc(g.name)}</name><description><![CDATA[${descHtml}]]></description><Style><IconStyle><scale>1.0</scale><color>ff00ffff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon><hotSpot x="0.5" y="0.5" xunits="fraction" yunits="fraction"/></IconStyle><LabelStyle><color>ffffffff</color></LabelStyle></Style><Point><extrude>0</extrude><altitudeMode>clampToGround</altitudeMode><coordinates>${ll[1]},${ll[0]},0</coordinates></Point></Placemark>`
       );
     });
   }
@@ -1835,8 +1824,6 @@ function buildKml(includeGeneratedIcons=false){
   );
   return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PETES DFX TO KML / KMZ</name>${folders}</Document></kml>`;
 }
-
-
 
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}
 
