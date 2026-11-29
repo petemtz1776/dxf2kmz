@@ -9,6 +9,14 @@
 <script src="https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/dist/dxf-parser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
+/* --- LOGIN --- */
+#loginBox{position:fixed;inset:0;z-index:99999;background:#0b1622;display:flex;align-items:center;justify-content:center}
+.loginCard{background:#17263a;padding:28px;border-radius:14px;width:320px;text-align:center;color:#fff}
+.loginCard input{width:100%;padding:12px;margin:6px 0;border-radius:8px;background:#0f1e33;color:#fff;box-sizing:border-box;border:1px solid #2a3f5a}
+.loginCard button{width:100%;padding:12px;background:#ffd166;border:0;border-radius:8px;font-weight:bold;cursor:pointer}
+#msg{min-height:20px;font-size:13px}
+
+/* --- TU CSS ORIGINAL --- */
 :root{--bg:#0b1220;--panel:#121c2d;--text:#e8eef8;--muted:#9db0c9;--line:#263852;--accent:#43a5ff;--green:#45c58a;--yellow:#ffd166}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,Segoe UI,Arial}
@@ -69,6 +77,19 @@ header p{margin:4px 0;color:var(--muted)}
 </style>
 </head>
 <body>
+
+<div id="loginBox">
+  <div class="loginCard">
+    <div>🔒</div>
+    <h2>LOGIN</h2>
+    <input id="username" placeholder="USERNAME" autocomplete="username">
+    <input id="pass" type="password" placeholder="PASSWORD" autocomplete="current-password">
+    <button id="loginButton" onclick="login()">LOGIN</button>
+    <p id="msg"></p>
+  </div>
+</div>
+
+<div id="app" style="display:none">
 
 <header>
   <div>
@@ -1755,9 +1776,6 @@ function buildKml(includeGeneratedIcons=false){
       if(!g.point)return;
       const ll=cadToLatLon(g.point);
       if(!Array.isArray(ll)||!Number.isFinite(ll[0])||!Number.isFinite(ll[1]))return;
-      // <-- CORREGIDO: antes armabas desc a mano con join('\n') + esc + &#10;
-      // Ahora usas LA MISMA funcion que el mapa: formatBoxDescription(g)
-      // Y la description va en CDATA con <br>, igual que el popup del mapa
       const descHtml = esc(formatBoxDescription(g)).replaceAll('\n','<br>');
       addPlacemark(
         g.entity.layer||'0',
@@ -1852,5 +1870,57 @@ document.getElementById('kmz').onclick=async()=>{
   }catch(e){status('exportMsg',e.message,'small');}
 };
 </script>
+
+</div> <!-- CIERRE DE #app, SOLO UNO -->
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbxCzMYU-HmjdbYvIic6eb8dUv1YM301TCtsEpv2Bquk9nnh1EBzzs_SaT-T72JyhL9mMA/exec";
+
+async function login(){
+  const user = document.getElementById("username").value.trim();
+  const pass = document.getElementById("pass").value;
+  const msg = document.getElementById("msg");
+  const button = document.getElementById("loginButton");
+  if(!user || !pass){ msg.style.color="red"; msg.textContent="INGRESA USUARIO Y PASSWORD"; return; }
+  msg.style.color="#ccc"; msg.textContent="VERIFICANDO..."; button.disabled=true;
+  try{
+    const r = await fetch(API_URL, { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"login", user:user, pass:pass}) });
+    const res = await r.json();
+    if(res && res.ok){
+      localStorage.setItem("dxf_token", res.token);
+      localStorage.setItem("dxf_user", res.username);
+      showApp(res.username);
+    } else {
+      msg.style.color="red"; msg.textContent=res.error || "USUARIO O PASSWORD INCORRECTOS"; button.disabled=false;
+    }
+  }catch(e){ msg.style.color="red"; msg.textContent="ERROR DE CONEXION: "+e.message; button.disabled=false; }
+}
+
+function showApp(username){
+  document.getElementById("loginBox").style.display="none";
+  document.getElementById("app").style.display="block";
+  setTimeout(()=>{ if(typeof map!=="undefined" && map && map.invalidateSize) map.invalidateSize(); },200);
+}
+
+function doLogout(){
+  const token = localStorage.getItem("dxf_token");
+  fetch(API_URL, { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"logout", token:token}) });
+  localStorage.removeItem("dxf_token"); localStorage.removeItem("dxf_user");
+  location.reload();
+}
+
+document.addEventListener("DOMContentLoaded", async ()=>{
+  const pass = document.getElementById("pass");
+  if(pass) pass.addEventListener("keydown", e=>{ if(e.key==="Enter") login(); });
+  const token = localStorage.getItem("dxf_token");
+  if(!token) return;
+  try{
+    const r = await fetch(API_URL, { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"check", token:token}) });
+    const res = await r.json();
+    if(res.loggedIn) showApp(res.username);
+  }catch(e){}
+});
+</script>
+
 </body>
 </html>
