@@ -125,7 +125,7 @@ header p{margin:4px 0;color:var(--muted)}
       <div class="panel">
         <h3>1 · Archivo DXF</h3>
         <div class="field">
-          <label>Selecciona DXF (DWG requiere conversión)</label>
+          <label>Selecciona archivo DXF o DWG</label>
           <input id="file" type="file" accept=".dxf,.dwg">
         </div>
         <button id="analyze" class="btn" disabled>Analizar DXF</button>
@@ -363,6 +363,8 @@ L.control.scale().addTo(map);
    ETAPA 5 · ESTADO GLOBAL
    ============================================================ */
 const cad=document.getElementById('file'),analyze=document.getElementById('analyze');
+const DWG_CONVERTER_API = 'https://petes-dwg-to-dxf.onrender.com';
+let archivoDXFProcesar=null;
 let dxf=null,entities=[],originalBlockInserts=[],icons=[],blockMap={};
 let layerCAD=L.layerGroup().addTo(map);
 let anchor=null,picking=false,originCAD=null,extent=null;
@@ -455,16 +457,66 @@ function rawGeometryFromDXF(text){
    ETAPA 8 · CARGA Y ANÁLISIS DEL ARCHIVO DXF
    ============================================================ */
 
-cad.addEventListener('change',()=>{
-  let f=cad.files[0];if(!f)return;
-  document.getElementById('filemsg').textContent=`${f.name} · ${(f.size/1024).toFixed(1)} KB`;
-  if(/\.dwg$/i.test(f.name)){
-    analyze.disabled=true;
-    status('summary','DWG no se lee directamente todavía. Convierte a DXF ASCII con ODA File Converter y carga el DXF.','status warn');
+cad.addEventListener('change',async()=>{
+  const f=cad.files[0];
+  if(!f)return;
+
+  archivoDXFProcesar=null;
+  analyze.disabled=true;
+  const filemsg=document.getElementById('filemsg');
+  filemsg.textContent=`${f.name} · ${(f.size/1024).toFixed(1)} KB`;
+
+  if(!/\.dwg$/i.test(f.name)){
+    archivoDXFProcesar=f;
+    analyze.disabled=false;
+    status('summary','DXF listo para analizar.','status');
     return;
   }
-  analyze.disabled=false;
-  status('summary','DXF listo para analizar.','status');
+
+  const token=localStorage.getItem('dxf_token');
+  if(!token){
+    status('summary','No se encontró una sesión activa. Cierra sesión e inicia sesión nuevamente.','status warn');
+    return;
+  }
+
+  try{
+    status('summary','Enviando DWG al conversor GNU LibreDWG...','status warn');
+    filemsg.textContent=`Convirtiendo ${f.name} · ${(f.size/1024/1024).toFixed(2)} MB`;
+
+    const formData=new FormData();
+    formData.append('file',f,f.name);
+
+    const response=await fetch(`${DWG_CONVERTER_API}/convert`,{
+      method:'POST',
+      headers:{'Authorization':`Bearer ${token}`},
+      body:formData
+    });
+
+    if(!response.ok){
+      let detail=`Error HTTP ${response.status}`;
+      try{
+        const data=await response.json();
+        detail=data.detail||data.error||detail;
+      }catch(e){}
+      throw new Error(detail);
+    }
+
+    const dxfBlob=await response.blob();
+    if(!dxfBlob.size)throw new Error('El conversor devolvió un DXF vacío.');
+
+    const nombreDXF=f.name.replace(/\.dwg$/i,'.dxf');
+    archivoDXFProcesar=new File([dxfBlob],nombreDXF,{type:'application/dxf'});
+
+    filemsg.textContent=`${f.name} → ${nombreDXF} · ${(dxfBlob.size/1024).toFixed(1)} KB`;
+    status('summary','DWG convertido correctamente. Cargando automáticamente el DXF en el visor...','status');
+    analyze.disabled=false;
+    analyze.click();
+  }catch(error){
+    archivoDXFProcesar=null;
+    analyze.disabled=true;
+    filemsg.textContent=`No se pudo convertir ${f.name}`;
+    status('summary',`Error al convertir DWG: ${error.message}`,'status warn');
+  }
 });
 
 function expandBlockInserts(parsedEntities, blocks){
@@ -517,7 +569,7 @@ function expandBlockInserts(parsedEntities, blocks){
 
 analyze.addEventListener('click',async()=>{
   try{
-    const f=cad.files[0],Parser=window.DxfParser;
+    const f=archivoDXFProcesar||cad.files[0],Parser=window.DxfParser;
     if(!f||!Parser)throw new Error('Archivo DXF o parser no disponible.');
     const rawText=await f.text();
     dxf=new Parser().parseSync(rawText);
