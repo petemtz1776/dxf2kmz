@@ -95,7 +95,7 @@ header p{margin:4px 0;color:var(--muted)}
 <header>
   <div>
     <h1>🗺️ PETES DWG-DFX TO KML / KMZ</h1>
-    <p>DXF → KML / KMZ</p>
+    <p>DWG-DFX → KML / KMZ</p>
   </div>
   <span class="tag">petemtz1776@gmail.com</span>
 </header>
@@ -124,7 +124,7 @@ header p{margin:4px 0;color:var(--muted)}
 
     <div class="tab-pane control-pane active" id="control-archivo" role="tabpanel">
       <div class="panel">
-        <h3>1 · Archivo DXF</h3>
+        <h3>1 · Archivo DWG-DFX</h3>
         <div class="field">
           <label>Selecciona archivo DXF o DWG</label>
           <input id="file" type="file" accept=".dxf,.dwg">
@@ -1056,20 +1056,17 @@ async function exportAskSelection(type){
   if(choice===null)return;
   if(choice.trim()==='2'){exportPolygonGeo=[];exportPolygonMode='';if(type==='kml')runKmlExport();else runKmzExport();return;}
   if(choice.trim()!=='1'){status('exportMsg','Opción no válida.','status warn');return;}
-  const where=window.prompt('¿DÓNDE DIBUJARÁS EL POLÍGONO?\n\n1 = EN DFX\n2 = EN MAPA\n\nEscribe 1 o 2:','1');
-  if(where===null)return;
-  if(where.trim()!=='1'&&where.trim()!=='2'){status('exportMsg','Opción no válida.','status warn');return;}
   exportPolygonType=type;exportPolygonCAD=[];exportPolygonGeo=[];
-  if(where.trim()==='1'){
+  // El dibujo se realiza directamente en el visor que el usuario ya tiene activo.
+  const drawOnCAD=document.getElementById('map-dxf')?.classList.contains('active');
+  if(drawOnCAD){
     if(!extent){status('exportMsg','No hay un dibujo DFX disponible.','status warn');return;}
     exportPolygonMode='cad';
-    document.querySelector('[data-tab="map-dxf"]')?.click();
-    status('exportMsg','Dibuja el polígono sobre el render DFX. Haz doble clic para cerrar y exportar.','status warn');drawCADPreview();
+    status('exportMsg','Dibuja el polígono sobre el render DFX. Al cerrarlo con doble clic se exportará automáticamente.','status warn');drawCADPreview();
   }else{
     if(document.getElementById('mode').value==='local'&&(!manualTransform||mapControlPoints.length<2)){status('exportMsg','Primero completa la georreferenciación entre DFX y mapa.','status warn');return;}
     exportPolygonMode='map';map.doubleClickZoom.disable();
-    document.querySelector('[data-tab="map-satellite"]')?.click();
-    status('exportMsg','Dibuja el polígono sobre el mapa satelital. Haz doble clic para cerrar y exportar.','status warn');
+    status('exportMsg','Dibuja el polígono sobre el mapa satelital. Al cerrarlo con doble clic se exportará automáticamente.','status warn');
   }
 }
 
@@ -1077,7 +1074,7 @@ async function exportAskSelection(type){
    ETAPA 13 · INTERACCIÓN CON EL MAPA SATELITAL
    ============================================================ */
 map.on('click',ev=>{
-  if(exportPolygonMode==='map'){exportPolygonGeo.push([ev.latlng.lat,ev.latlng.lng]);exportRefreshPolygon();status('exportMsg',`Polígono en mapa: ${exportPolygonGeo.length} vértice(s). Haz doble clic para terminar.`,'status warn');return;}
+  if(exportPolygonMode==='map'){if(ev.originalEvent?.detail===2)return;exportPolygonGeo.push([ev.latlng.lat,ev.latlng.lng]);exportRefreshPolygon();status('exportMsg',`Polígono en mapa: ${exportPolygonGeo.length} vértice(s). Haz doble clic para terminar.`,'status warn');return;}
   if(document.getElementById('mode').value!=='local'||cadControlPoints.length<2)return;
   if(mapControlPoints.length>=2)return;
   mapControlPoints.push(ev.latlng);
@@ -1112,6 +1109,12 @@ cadCanvas.addEventListener('click',ev=>{
         x=extent.minX+(screen.x-tr.ox)/tr.scale,
         y=extent.maxY-(screen.y-tr.oy)/tr.scale;
   if(x<extent.minX||x>extent.maxX||y<extent.minY||y>extent.maxY)return;
+  if(exportPolygonMode==='cad'){
+    if(ev.detail===2)return;
+    exportPolygonCAD.push({x,y});drawCADPreview();
+    status('exportMsg',`Polígono en DFX: ${exportPolygonCAD.length} vértice(s). Haz doble clic para cerrar y exportar automáticamente.`,'status warn');
+    return;
+  }
   if(metrajeAssociationMode){
     if(ev.detail===2)return;
     metrajePolygon.push({x,y});drawCADPreview();
@@ -1129,7 +1132,8 @@ cadCanvas.addEventListener('click',ev=>{
   if(cadControlPoints.length===2)status('mapPickStatus','CAD 1 y CAD 2 elegidos. Ahora marca CAD 1 en el mapa satelital.','status warn');
 });
 cadCanvas.addEventListener('dblclick',ev=>{
-  if(metrajeAssociationMode){ev.preventDefault();finishMetrajePolygon();}
+  if(exportPolygonMode==='cad'){ev.preventDefault();exportFinishPolygon();}
+  else if(metrajeAssociationMode){ev.preventDefault();finishMetrajePolygon();}
   else if(polyMeasureMode){ev.preventDefault();finishPolylinePolygonMeasurement();}
 });
 
