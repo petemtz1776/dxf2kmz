@@ -82,7 +82,7 @@ header p{margin:4px 0;color:var(--muted)}
 <div id="loginBox">
   <div class="loginCard">
     <div>🔒</div>
-    <h2>LOGIN</h2>
+    <h2>LOGIN DWG-DFX TO KML / KMZ</h2>
     <input id="username" placeholder="USERNAME" autocomplete="username">
     <input id="pass" type="password" placeholder="PASSWORD" autocomplete="current-password">
     <button id="loginButton" onclick="login()">LOGIN</button>
@@ -95,7 +95,7 @@ header p{margin:4px 0;color:var(--muted)}
 <header>
   <div>
     <h1>🗺️ PETES DWG-DFX TO KML / KMZ</h1>
-    <p>DWG-DFX → KML / KMZ</p>
+    <p>DDWG-DFX TO KML / KMZ</p>
   </div>
   <span class="tag">petemtz1776@gmail.com</span>
 </header>
@@ -126,7 +126,7 @@ header p{margin:4px 0;color:var(--muted)}
       <div class="panel">
         <h3>1 · Archivo DWG-DFX</h3>
         <div class="field">
-          <label>Selecciona archivo DXF o DWG</label>
+          <label>Selecciona archivo DWG-DFX</label>
           <input id="file" type="file" accept=".dxf,.dwg">
         </div>
         <button id="analyze" class="btn" disabled>Analizar DXF</button>
@@ -377,7 +377,7 @@ let tombBlockSelection={},tombLayerSelection={};
 let cadView={zoom:1,panX:0,panY:0},cadDrag=null;
 let metrajeMissingLines=new Set(),metrajeShowMissingOnly=false,metrajeManualLinks=new Map();
 let metrajeAssociationMode=false,metrajePolygon=[],polyMeasureMode=false,polyMeasurePolygon=[];
-let exportPolygonMode='',exportPolygonCAD=[],exportPolygonGeo=[],exportPolygonLayer=null,exportPolygonType='';
+let exportPolygonMode='',exportPolygonCAD=[],exportPolygonGeo=[],exportPolygonLayer=null,exportPolygonType='',exportPolygonCursorCAD=null,exportPolygonCursorGeo=null;
 
 /* ============================================================
    ETAPA 6 · UTILIDADES GENERALES
@@ -1029,9 +1029,21 @@ function exportClipPolygon(points){
 function exportCADPointToGeo(p){const ll=cadToLatLon(p);return Array.isArray(ll)&&ll.length>=2&&ll.every(Number.isFinite)?ll:null;}
 function exportRefreshPolygon(){
   if(exportPolygonLayer){map.removeLayer(exportPolygonLayer);exportPolygonLayer=null;}
-  if(exportPolygonGeo.length>=3){exportPolygonLayer=L.polygon(exportPolygonGeo,{color:'#ff5b5b',weight:2,dashArray:'8 6',fillColor:'#ff5b5b',fillOpacity:.12}).addTo(map);}
-  else if(exportPolygonGeo.length>=2){exportPolygonLayer=L.polyline(exportPolygonGeo,{color:'#ffcf5a',weight:3,dashArray:'8 6'}).addTo(map);}
+  const line=exportPolygonGeo.slice();if(exportPolygonCursorGeo)line.push(exportPolygonCursorGeo);
+  if(exportPolygonMode!=='map'&&exportPolygonGeo.length>=3){exportPolygonLayer=L.polygon(exportPolygonGeo,{color:'#ff5b5b',weight:2,dashArray:'8 6',fillColor:'#ff5b5b',fillOpacity:.08}).addTo(map);}
+  else if(line.length>=2){exportPolygonLayer=L.polyline(line,{color:'#ffcf5a',weight:3,dashArray:'8 6'}).addTo(map);}
   drawCADPreview();
+}
+function exportNearFirstMapPoint(latlng){
+  if(exportPolygonGeo.length<3)return false;
+  const first=map.latLngToContainerPoint(L.latLng(exportPolygonGeo[0][0],exportPolygonGeo[0][1]));
+  const here=map.latLngToContainerPoint(latlng);return first.distanceTo(here)<=14;
+}
+function exportNearFirstCADPoint(screen){
+  if(exportPolygonCAD.length<3)return false;
+  const tr=cadTransform(),p=exportPolygonCAD[0];
+  const first={x:tr.ox+(p.x-extent.minX)*tr.scale,y:tr.oy+(extent.maxY-p.y)*tr.scale};
+  return Math.hypot(first.x-screen.x,first.y-screen.y)<=14*devicePixelRatio;
 }
 function exportFinishPolygon(){
   if(exportPolygonMode==='cad'){
@@ -1039,14 +1051,14 @@ function exportFinishPolygon(){
     exportPolygonGeo=exportPolygonCAD.map(exportCADPointToGeo).filter(Boolean);
   }
   if(exportPolygonGeo.length<3){status('exportMsg','No se pudo completar el polígono. Dibuja al menos 3 puntos y verifica la georreferenciación.','status warn');return;}
-  const type=exportPolygonType;exportPolygonMode='';map.doubleClickZoom.enable();
+  const type=exportPolygonType;exportPolygonMode='';exportPolygonCursorCAD=null;exportPolygonCursorGeo=null;map.doubleClickZoom.enable();
   if(exportPolygonLayer){map.removeLayer(exportPolygonLayer);exportPolygonLayer=null;}
   drawCADPreview();
   status('exportMsg','Polígono listo. Preparando exportación…','status');
   if(type==='kml')runKmlExport();else runKmzExport();
 }
 function exportCancelPolygon(){
-  exportPolygonMode='';exportPolygonCAD=[];exportPolygonGeo=[];map.doubleClickZoom.enable();
+  exportPolygonMode='';exportPolygonCAD=[];exportPolygonGeo=[];exportPolygonCursorCAD=null;exportPolygonCursorGeo=null;map.doubleClickZoom.enable();
   if(exportPolygonLayer){map.removeLayer(exportPolygonLayer);exportPolygonLayer=null;}
   drawCADPreview();status('exportMsg','Selección por polígono cancelada.','small');
 }
@@ -1062,11 +1074,11 @@ async function exportAskSelection(type){
   if(drawOnCAD){
     if(!extent){status('exportMsg','No hay un dibujo DFX disponible.','status warn');return;}
     exportPolygonMode='cad';
-    status('exportMsg','Dibuja el polígono sobre el render DFX. Al cerrarlo con doble clic se exportará automáticamente.','status warn');drawCADPreview();
+    status('exportMsg','Dibuja el contorno con clics. Haz clic sobre el primer punto para cerrar y descargar automáticamente.','status warn');drawCADPreview();
   }else{
     if(document.getElementById('mode').value==='local'&&(!manualTransform||mapControlPoints.length<2)){status('exportMsg','Primero completa la georreferenciación entre DFX y mapa.','status warn');return;}
     exportPolygonMode='map';map.doubleClickZoom.disable();
-    status('exportMsg','Dibuja el polígono sobre el mapa satelital. Al cerrarlo con doble clic se exportará automáticamente.','status warn');
+    status('exportMsg','Dibuja el contorno con clics. Haz clic sobre el primer punto para cerrar y descargar automáticamente.','status warn');
   }
 }
 
@@ -1074,7 +1086,11 @@ async function exportAskSelection(type){
    ETAPA 13 · INTERACCIÓN CON EL MAPA SATELITAL
    ============================================================ */
 map.on('click',ev=>{
-  if(exportPolygonMode==='map'){if(ev.originalEvent?.detail===2)return;exportPolygonGeo.push([ev.latlng.lat,ev.latlng.lng]);exportRefreshPolygon();status('exportMsg',`Polígono en mapa: ${exportPolygonGeo.length} vértice(s). Haz doble clic para terminar.`,'status warn');return;}
+  if(exportPolygonMode==='map'){
+    if(exportNearFirstMapPoint(ev.latlng)){exportFinishPolygon();return;}
+    exportPolygonGeo.push([ev.latlng.lat,ev.latlng.lng]);exportRefreshPolygon();
+    status('exportMsg',`Polígono en mapa: ${exportPolygonGeo.length} vértice(s). Haz clic en el primer punto para cerrar.`,'status warn');return;
+  }
   if(document.getElementById('mode').value!=='local'||cadControlPoints.length<2)return;
   if(mapControlPoints.length>=2)return;
   mapControlPoints.push(ev.latlng);
@@ -1097,7 +1113,8 @@ map.on('click',ev=>{
     if(layerCAD.getLayers().length){try{map.fitBounds(layerCAD.getBounds(),{padding:[35,35],maxZoom:17});}catch(e){console.warn('No se pudo ajustar vista a entidades:',e);}}
   }else status('mapPickStatus','Selecciona en el mapa el punto que corresponde al CAD 2.','small');
 });
-map.on('dblclick',ev=>{if(exportPolygonMode==='map'){ev.originalEvent?.preventDefault();exportFinishPolygon();}});
+map.on('mousemove',ev=>{if(exportPolygonMode==='map'&&exportPolygonGeo.length){exportPolygonCursorGeo=[ev.latlng.lat,ev.latlng.lng];exportRefreshPolygon();}});
+map.on('dblclick',ev=>{if(exportPolygonMode==='map')ev.originalEvent?.preventDefault();});
 
 /* ============================================================
    ETAPA 14 · INTERACCIÓN CON EL RENDER DXF
@@ -1110,9 +1127,9 @@ cadCanvas.addEventListener('click',ev=>{
         y=extent.maxY-(screen.y-tr.oy)/tr.scale;
   if(x<extent.minX||x>extent.maxX||y<extent.minY||y>extent.maxY)return;
   if(exportPolygonMode==='cad'){
-    if(ev.detail===2)return;
+    if(exportNearFirstCADPoint(screen)){exportFinishPolygon();return;}
     exportPolygonCAD.push({x,y});drawCADPreview();
-    status('exportMsg',`Polígono en DFX: ${exportPolygonCAD.length} vértice(s). Haz doble clic para cerrar y exportar automáticamente.`,'status warn');
+    status('exportMsg',`Polígono en DFX: ${exportPolygonCAD.length} vértice(s). Haz clic en el primer punto para cerrar.`,'status warn');
     return;
   }
   if(metrajeAssociationMode){
@@ -1131,8 +1148,11 @@ cadCanvas.addEventListener('click',ev=>{
   cadControlPoints.push({x,y});drawCADPreview();updateControlStatus();
   if(cadControlPoints.length===2)status('mapPickStatus','CAD 1 y CAD 2 elegidos. Ahora marca CAD 1 en el mapa satelital.','status warn');
 });
+cadCanvas.addEventListener('mousemove',ev=>{
+  if(exportPolygonMode==='cad'&&exportPolygonCAD.length){const pt=canvasPoint(ev),tr=cadTransform();exportPolygonCursorCAD={x:extent.minX+(pt.x-tr.ox)/tr.scale,y:extent.maxY-(pt.y-tr.oy)/tr.scale};drawCADPreview();}
+});
 cadCanvas.addEventListener('dblclick',ev=>{
-  if(exportPolygonMode==='cad'){ev.preventDefault();exportFinishPolygon();}
+  if(exportPolygonMode==='cad'){ev.preventDefault();}
   else if(metrajeAssociationMode){ev.preventDefault();finishMetrajePolygon();}
   else if(polyMeasureMode){ev.preventDefault();finishPolylinePolygonMeasurement();}
 });
@@ -1323,16 +1343,17 @@ function drawCADPreview(){
 
 
 function drawMetrajePolygonOverlay(){
-  const polys=[{pts:metrajePolygon,color:'#36d7ff',fill:'rgba(54,215,255,.16)'},{pts:polyMeasurePolygon,color:'#ffcf5a',fill:'rgba(255,207,90,.16)'},{pts:exportPolygonCAD,color:'#ff5b5b',fill:'rgba(255,91,91,.16)'}];
+  const exportDrawPts=exportPolygonCAD.slice();if(exportPolygonCursorCAD)exportDrawPts.push(exportPolygonCursorCAD);
+  const polys=[{pts:metrajePolygon,color:'#36d7ff',fill:'rgba(54,215,255,.16)',closed:true},{pts:polyMeasurePolygon,color:'#ffcf5a',fill:'rgba(255,207,90,.16)',closed:true},{pts:exportDrawPts,color:'#ff5b5b',fill:'rgba(255,91,91,.08)',closed:exportPolygonMode!=='cad'}];
   if(!cadCtx||!extent)return;
   const tr=cadTransform(),xy=p=>[tr.ox+(p.x-extent.minX)*tr.scale,tr.oy+(extent.maxY-p.y)*tr.scale];
-  polys.forEach(({pts,color,fill})=>{
+  polys.forEach(({pts,color,fill,closed})=>{
     if(!pts.length)return;
     cadCtx.save();cadCtx.strokeStyle=color;cadCtx.fillStyle=fill;cadCtx.lineWidth=2*devicePixelRatio;
     cadCtx.setLineDash([7*devicePixelRatio,4*devicePixelRatio]);
     cadCtx.beginPath();
     pts.forEach((p,i)=>{const q=xy(p);if(!i)cadCtx.moveTo(q[0],q[1]);else cadCtx.lineTo(q[0],q[1]);});
-    if(pts.length>=3){cadCtx.closePath();cadCtx.fill();}
+    if(pts.length>=3&&closed){cadCtx.closePath();cadCtx.fill();}
     cadCtx.stroke();cadCtx.restore();
   });
 }
@@ -2042,7 +2063,7 @@ function runKmlExport(){
   try{
     download(new Blob([buildKml(false)],{type:'application/vnd.google-earth.kml+xml'}),'PETES_DFX_TO_KML.kml');
     status('exportMsg','KML descargado. '+(exportPolygonGeo.length>=3?'Contenido del polígono exportado.':'Se exportó todo el mapa.'),'status');
-    exportPolygonGeo=[];exportPolygonCAD=[];
+    exportPolygonGeo=[];exportPolygonCAD=[];exportPolygonCursorCAD=null;exportPolygonCursorGeo=null;
   }catch(e){status('exportMsg',e.message,'small');}
 }
 async function runKmzExport(){
@@ -2061,7 +2082,7 @@ async function runKmzExport(){
     }
     download(await zip.generateAsync({type:'blob'}),'PETES_DFX_TO_KML_KMZ.kmz');
     status('exportMsg','KMZ descargado. '+(exportPolygonGeo.length>=3?'Contenido del polígono exportado.':'Se exportó todo el mapa.'),'status');
-    exportPolygonGeo=[];exportPolygonCAD=[];
+    exportPolygonGeo=[];exportPolygonCAD=[];exportPolygonCursorCAD=null;exportPolygonCursorGeo=null;
   }catch(e){status('exportMsg',e.message,'small');}
 }
 document.getElementById('kml').onclick=()=>exportAskSelection('kml');
