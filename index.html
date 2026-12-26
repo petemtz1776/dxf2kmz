@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PETES DWG-DFX TO KML / KMZ</title>
+<title>PETES DWG-DFX TO KMZ / KMZ</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/dist/dxf-parser.min.js"></script>
@@ -82,7 +82,7 @@ header p{margin:4px 0;color:var(--muted)}
 <div id="loginBox">
   <div class="loginCard">
     <div>🔒</div>
-    <h2>LOGIN DWG-DFX TO KML / KMZ</h2>
+    <h2>LOGIN DWG-DFX TO KMZ</h2>
     <input id="username" placeholder="USERNAME" autocomplete="username">
     <input id="pass" type="password" placeholder="PASSWORD" autocomplete="current-password">
     <button id="loginButton" onclick="login()">LOGIN</button>
@@ -94,8 +94,8 @@ header p{margin:4px 0;color:var(--muted)}
 
 <header>
   <div>
-    <h1>🗺️ PETES DWG-DFX TO KML / KMZ</h1>
-    <p>DDWG-DFX TO KML / KMZ</p>
+    <h1>🗺️ PETES DWG-DFX TO KMZ / KMZ</h1>
+    <p>DWG-DFX TO KMZ/p>
   </div>
   <span class="tag">petemtz1776@gmail.com</span>
 </header>
@@ -124,9 +124,9 @@ header p{margin:4px 0;color:var(--muted)}
 
     <div class="tab-pane control-pane active" id="control-archivo" role="tabpanel">
       <div class="panel">
-        <h3>1 · Archivo DWG-DFX</h3>
+        <h3>1 · Archivo DXF</h3>
         <div class="field">
-          <label>Selecciona archivo DWG-DFX</label>
+          <label>Selecciona archivo DWG-DFX TO KMZ</label>
           <input id="file" type="file" accept=".dxf,.dwg">
         </div>
         <button id="analyze" class="btn" disabled>Analizar DXF</button>
@@ -1571,10 +1571,12 @@ function renderBoxFusionLayers(){
   const box=document.getElementById('boxNameLayer'),fusion=document.getElementById('fusionLayer');
   if(!box||!fusion)return;
   const oldBox=selectedLayerValues('boxNameLayer'),oldFusion=selectedLayerValues('fusionLayer'),names=Object.keys(layerInfo).sort();
-  const opts=names.map(n=>`<option value="${esc(n)}" ${activeLayers[n]===false?'disabled':''}>${esc(n)}${activeLayers[n]===false?' (inactivo)':''}</option>`).join('');
+  // Para agrupar cajas y fusiones se pueden elegir layers aunque estén apagados.
+  // El estado de visibilidad del layer no debe limitar esta selección.
+  const opts=names.map(n=>`<option value="${esc(n)}">${esc(n)}${activeLayers[n]===false?' (inactivo)':''}</option>`).join('');
   box.innerHTML=opts;fusion.innerHTML=opts;
-  restoreSelectedLayers(box,oldBox.filter(n=>names.includes(n)&&activeLayers[n]!==false));
-  restoreSelectedLayers(fusion,oldFusion.filter(n=>names.includes(n)&&activeLayers[n]!==false));
+  restoreSelectedLayers(box,oldBox.filter(n=>names.includes(n)));
+  restoreSelectedLayers(fusion,oldFusion.filter(n=>names.includes(n)));
 }
 function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'').join('\n').trim();}
 
@@ -1757,8 +1759,9 @@ function buildBoxFusionGroups(){
   const boxLayers=selectedLayerValues('boxNameLayer');
   const fusionLayers=selectedLayerValues('fusionLayer');
   if(!boxLayers.length||!fusionLayers.length||!fusionLayers.some(n=>!boxLayers.includes(n)))return {enabled:false,boxIds:new Set(),fusionIds:new Set(),groups:[]};
-  const boxes=entities.filter(e=>layerIsActive(e)&&boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
-  const fusions=entities.filter(e=>layerIsActive(e)&&fusionLayers.includes(e.layer||'0')&&!boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
+  // Leer las entidades de los layers seleccionados aunque estén apagados en el visor.
+  const boxes=entities.filter(e=>boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
+  const fusions=entities.filter(e=>fusionLayers.includes(e.layer||'0')&&!boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
 
   const maxDist=Math.max(0,Number(document.getElementById('fusionMaxDistance')?.value)||0);
   const groups=boxes.map(e=>({entity:e,name:textOfEntity(e),fusions:[],_fusEnt:[],point:entityPoints(e).find(validCADPoint)}));
@@ -2054,7 +2057,7 @@ function buildKml(includeGeneratedIcons=false){
     `Exportación: ${exportedPolys}/${activePolys} polilíneas · ${skippedPolys} omitidas · ${totalPlacemarks} placemarks en ${folderCount} carpetas/subcarpetas`,
     'small'
   );
-  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PETES DWG-DFX TO KML / KMZ</name>${folders}</Document></kml>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PETES DWG-DFX TO KMZ / KMZ</name>${folders}</Document></kml>`;
 }
 
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}
