@@ -1951,14 +1951,13 @@ function buildBoxFusionGroups(){
     return {enabled:false,boxIds:new Set(),fusionIds:new Set(),groups:[]};
   }
 
-  // Leer entidades aunque sus layers estén apagados.
   const boxes=entities.filter(e=>
     boxLayers.includes(e.layer||'0')&&
     ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
     textOfEntity(e)
   );
 
-  const fusions=entities.filter(e=>
+  const fusionEntities=entities.filter(e=>
     fusionLayers.includes(e.layer||'0')&&
     !boxLayers.includes(e.layer||'0')&&
     ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
@@ -1976,49 +1975,120 @@ function buildBoxFusionGroups(){
   }));
 
   const associatedFusions=new Set();
+  const fusionRows=[];
+  const fusionLabels=[];
 
-  fusions.forEach(fe=>{
-    const fp=entityPoints(fe).find(validCADPoint);
-    if(!fp||!groups.length)return;
+  // Separar los textos de fusiones de los textos F1, F2, F3...
+  fusionEntities.forEach(e=>{
+    const type=String(e.type||'').toUpperCase();
+    const raw=String(textOfEntity(e)||'').trim();
+    const point=entityPoints(e).find(validCADPoint);
 
-    const rawFull=String(textOfEntity(fe)||'').trim();
-    if(!rawFull)return;
+    if(!raw||!point)return;
 
-    const pedazos=rawFull
+    // TEXT independiente que contiene únicamente F1, F2, F3...
+    if(/^F\d+$/i.test(raw)){
+      fusionLabels.push({
+        entity:e,
+        value:raw.toUpperCase(),
+        x:point.x,
+        y:point.y,
+        height:Number(e.height||e.textHeight||0)
+      });
+      return;
+    }
+
+    // Separar los renglones del MTEXT.
+    const lines=raw
       .split(/\\P|\\n|\^J|\r?\n/)
       .map(s=>s.trim())
       .filter(Boolean);
 
-    let tokens=[];
+    const height=Number(e.height||e.textHeight||e.nominalTextHeight||0);
+    const spacingFactor=Number(e.lineSpacingFactor||1);
+    const lineSpacing=height>0?height*Math.max(.5,spacingFactor):0;
 
-    pedazos.forEach(p=>{
-      const u=p.toUpperCase().trim();
+    lines.forEach((line,index)=>{
+      const blocks=line.match(/\([^)]+\)/g)||[];
 
-      if(/^F\d+$/i.test(u))return;
-      if(u==='FUSIONES'||u.startsWith('CAPAS'))return;
-      if(/^TIJH[0-9A-Z]+/i.test(p))return;
+      // Cada renglón debe contener al menos dos bloques.
+      if(blocks.length<2)return;
 
-      // Reconocer todos los bloques consecutivos entre paréntesis
-      // y conservar F1, F2, F3, etc., aunque tengan espacios.
-      const encontrados=p.match(
-        /\([^)]+\)(?:\s*\([^)]+\))*(?:\s*F\d+)?/gi
-      )||[];
+      // Conservar un sufijo F cuando venga en el mismo renglón.
+      const remainder=line.replace(/\([^)]+\)/g,'').trim();
+      const suffix=(remainder.match(/^F\d+$/i)||[])[0]||'';
 
-      if(encontrados.length){
-        tokens.push(...encontrados.map(s=>s.trim()));
-      }else if(p){
-        tokens.push(p);
+      const rowY=lineSpacing>0
+        ? point.y-index*lineSpacing
+        : point.y;
+
+      fusionRows.push({
+        entity:e,
+        raw:blocks.join('')+(suffix?' '+suffix:''),
+        blocks,
+        suffix,
+        x:point.x,
+        y:rowY,
+        baseX:point.x,
+        baseY:point.y,
+        index,
+        lineSpacing,
+        label:''
+      });
+
+      associatedFusions.add(e);
+    });
+  });
+
+  // Relacionar cada F1/F2/F3 independiente con su renglón.
+  // El texto F debe estar a la derecha del MTEXT.
+  const usedLabels=new Set();
+
+  fusionRows.forEach(row=>{
+    let best=null;
+    let bestScore=Infinity;
+
+    fusionLabels.forEach(label=>{
+      if(usedLabels.has(label.entity))return;
+
+      // Solo aceptar etiquetas situadas a la derecha.
+      if(label.x<=row.baseX)return;
+
+      const verticalDiff=Math.abs(label.y-row.y);
+
+      const tolerance=row.lineSpacing>0
+        ? Math.max(row.lineSpacing*.65, label.height*.8)
+        : Math.max(label.height*1.5,1.5);
+
+      if(verticalDiff>tolerance)return;
+
+      const score=verticalDiff;
+
+      if(score<bestScore){
+        bestScore=score;
+        best=label;
       }
     });
 
-    if(!tokens.length)return;
+    if(best){
+      row.label=best.value;
+      usedLabels.add(best.entity);
+      associatedFusions.add(best.entity);
+    }
+  });
 
-    let best=null,bestD=Infinity;
+  // Asociar cada renglón con su caja más cercana.
+  fusionRows.forEach(row=>{
+    let best=null;
+    let bestD=Infinity;
 
     groups.forEach(g=>{
       if(!g.point)return;
 
-      const d=Math.hypot(fp.x-g.point.x,fp.y-g.point.y);
+      const d=Math.hypot(
+        row.x-g.point.x,
+        row.y-g.point.y
+      );
 
       if(d<bestD){
         bestD=d;
@@ -2027,22 +2097,26 @@ function buildBoxFusionGroups(){
     });
 
     if(best&&(maxDist===0||bestD<=maxDist)){
-      tokens.forEach((tok,idx)=>{
-        best._fusEnt.push({
-          entity:fe,
-          raw:tok,
-          x:fp.x,
-          y:fp.y-idx*0.5
-        });
-      });
+      const finalText=row.raw+(row.label?' '+row.label:'');
 
-      associatedFusions.add(fe);
+      best._fusEnt.push({
+        entity:row.entity,
+        raw:finalText,
+        x:row.x,
+        y:row.y,
+        index:row.index
+      });
     }
   });
 
+  // Ordenar los renglones y conservar el contenido completo.
   groups.forEach(g=>{
     g._fusEnt.sort((a,b)=>b.y-a.y);
-    g.fusions=g._fusEnt.map(it=>it.raw.trim()).filter(Boolean);
+
+    g.fusions=g._fusEnt
+      .map(it=>it.raw.trim())
+      .filter(Boolean);
+
     delete g._fusEnt;
   });
 
@@ -2053,6 +2127,7 @@ function buildBoxFusionGroups(){
     groups
   };
 }
+
 
 
 /* ============================================================
