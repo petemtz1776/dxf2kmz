@@ -192,8 +192,8 @@ header p{margin:4px 0;color:var(--muted)}
           <label>Rotación (grados)</label>
           <input id="rotation" type="number" step="1" value="0">
         </div>
-        <div class="status warn" style="margin-top:8px">Modo manual: selecciona 2 puntos identificables en el render DXF y después los mismos 2 puntos en el mapa satelital. Se calcularán escala, rotación y desplazamiento.</div>
-        <div id="anchorStatus" class="small" style="margin-top:7px">Punto CAD 1: pendiente · CAD 2: pendiente · Mapa 1: pendiente · Mapa 2: pendiente</div>
+        <div class="status warn" style="margin-top:8px">Modo manual: selecciona 4 puntos identificables en el render DXF y después los mismos 4 puntos en el mapa satelital. Se calcularán escala, rotación y desplazamiento mediante ajuste de mínimos cuadrados.</div>
+        <div id="anchorStatus" class="small" style="margin-top:7px">CAD 1: pendiente · CAD 2: pendiente · CAD 3: pendiente · CAD 4: pendiente · Mapa 1: pendiente · Mapa 2: pendiente · Mapa 3: pendiente · Mapa 4: pendiente</div>
         <button id="resetControlPoints" class="btn alt">Reiniciar puntos de control</button>
         <div class="row" style="margin-top:8px">
           <button id="fit" class="btn alt">Centrar dibujo</button>
@@ -256,7 +256,7 @@ header p{margin:4px 0;color:var(--muted)}
           <button id="kml" class="btn" disabled>Exportar KML</button>
           <button id="kmz" class="btn alt" disabled>Exportar KMZ</button>
         </div>
-        <p class="legend">En modo manual, KMZ/KML requiere 2 puntos CAD y sus 2 correspondencias en el mapa. Verifica el ajuste antes de exportar.</p>
+        <p class="legend">En modo manual, KMZ/KML requiere 4 puntos CAD y sus 4 correspondencias en el mapa. Verifica el ajuste antes de exportar.</p>
         <div id="exportMsg" class="small"></div>
       </div>
     </div>
@@ -314,8 +314,8 @@ header p{margin:4px 0;color:var(--muted)}
 
     <div class="tab-pane map-pane active" id="map-dxf" role="tabpanel">
       <div class="panel mapbar" style="display:block">
-        <strong>Render DXF · selecciona 2 puntos de control</strong>
-        <div class="small">Haz clic en dos puntos reconocibles del dibujo. Después, selecciona esos mismos puntos en el mapa.</div>
+        <strong>Render DXF · selecciona 4 puntos de control</strong>
+        <div class="small">Haz clic en cuatro puntos reconocibles del dibujo. Después, selecciona esos mismos cuatro puntos en el mapa satelital.</div>
         <div class="cadtools">
           <button type="button" id="cadZoomIn" class="btn alt">+ Zoom</button>
           <button type="button" id="cadZoomStrong" class="btn alt">ZOOM EXTREMO</button>
@@ -324,14 +324,14 @@ header p{margin:4px 0;color:var(--muted)}
           <span class="small">Rueda = zoom 10x · Arrastrar = mover</span>
         </div>
         <canvas id="cadPreview" style="width:100%;height:440px;background:#07101b;border:1px solid #38506b;border-radius:8px;margin-top:8px;display:block;touch-action:none;cursor:crosshair"></canvas>
-        <div id="cadPickStatus" class="small">CAD 1: pendiente · CAD 2: pendiente</div>
+        <div id="cadPickStatus" class="small">CAD 1: pendiente · CAD 2: pendiente · CAD 3: pendiente · CAD 4: pendiente</div>
       </div>
     </div>
 
     <div class="tab-pane map-pane" id="map-satellite" role="tabpanel">
       <div class="panel mapbar">
         <strong>Mapa satelital</strong>
-        <span id="mapPickStatus" class="small">Selecciona primero dos puntos CAD.</span>
+        <span id="mapPickStatus" class="small">Selecciona primero los cuatro puntos CAD.</span>
       </div>
       <div id="map"></div>
     </div>
@@ -942,25 +942,58 @@ function utmToLatLon(E,N,z,hem){
 
 function cadToLatLon(p){
   if(!validCADPoint(p))return null;
-  let mode=document.getElementById('mode').value;
+  const mode=document.getElementById('mode').value;
   if(mode==='latlon')return [p.y,p.x];
   if(mode==='utm')return utmToLatLon(p.x,p.y,+document.getElementById('zone').value,document.getElementById('hemisphere').value);
-  if(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2)return null;
-  const cp1=cadControlPoints[0],cp2=cadControlPoints[1],mp1=mapControlPoints[0];
-  const dxCad=cp2.x-cp1.x,dyCad=cp2.y-cp1.y;
-  const cadDist=Math.hypot(dxCad,dyCad);
-  if(cadDist<1e-9)return null;
-  const latRef=(mp1.lat+mapControlPoints[1].lat)/2,
-        east2=(mapControlPoints[1].lng-mp1.lng)*111320*Math.cos(latRef*Math.PI/180),
-        north2=(mapControlPoints[1].lat-mp1.lat)*111320;
-  const geoDist=Math.hypot(east2,north2);
-  if(geoDist<0.01)return null;
-  const scale=geoDist/cadDist,
-        angle=Math.atan2(north2,east2)-Math.atan2(dyCad,dxCad),
-        dx=(p.x-cp1.x)*scale,dy=(p.y-cp1.y)*scale,
-        east=dx*Math.cos(angle)-dy*Math.sin(angle),
-        north=dx*Math.sin(angle)+dy*Math.cos(angle);
-  return [mp1.lat+north/111320,mp1.lng+east/(111320*Math.cos(mp1.lat*Math.PI/180))];
+  if(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4)return null;
+  const t=manualTransform,dx=p.x-t.cadCenterX,dy=p.y-t.cadCenterY;
+  const east=t.eastCenter+t.a*dx-t.b*dy;
+  const north=t.northCenter+t.b*dx+t.a*dy;
+  const lat=t.lat0+north/111320;
+  const cosLat=Math.cos(t.lat0*Math.PI/180);
+  if(Math.abs(cosLat)<1e-9)return null;
+  const lng=t.lng0+east/(111320*cosLat);
+  return [lat,lng];
+}
+
+/* ============================================================
+   ETAPA 12.1 · AJUSTE MANUAL CON CUATRO PUNTOS DE CONTROL
+   ============================================================ */
+function calculateManualTransform(){
+  if(cadControlPoints.length!==4||mapControlPoints.length!==4)return null;
+  const cadCenterX=cadControlPoints.reduce((s,p)=>s+p.x,0)/4;
+  const cadCenterY=cadControlPoints.reduce((s,p)=>s+p.y,0)/4;
+  const lat0=mapControlPoints.reduce((s,p)=>s+p.lat,0)/4;
+  const lng0=mapControlPoints.reduce((s,p)=>s+p.lng,0)/4;
+  const cosLat=Math.cos(lat0*Math.PI/180);
+  if(Math.abs(cosLat)<1e-9)throw new Error('No se puede calcular el ajuste cerca de los polos.');
+  const pairs=mapControlPoints.map(p=>({
+    east:(p.lng-lng0)*111320*cosLat,
+    north:(p.lat-lat0)*111320
+  }));
+  let denominator=0,numeratorA=0,numeratorB=0;
+  for(let i=0;i<4;i++){
+    const x=cadControlPoints[i].x-cadCenterX;
+    const y=cadControlPoints[i].y-cadCenterY;
+    const E=pairs[i].east,N=pairs[i].north;
+    denominator+=x*x+y*y;
+    numeratorA+=x*E+y*N;
+    numeratorB+=x*N-y*E;
+  }
+  if(denominator<1e-12)throw new Error('Los cuatro puntos CAD están demasiado juntos o coinciden.');
+  const a=numeratorA/denominator,b=numeratorB/denominator;
+  const scale=Math.hypot(a,b);
+  if(!Number.isFinite(scale)||scale<1e-12)throw new Error('No se pudo calcular una escala válida. Revisa los cuatro puntos.');
+  let sumSq=0,maxError=0;
+  for(let i=0;i<4;i++){
+    const x=cadControlPoints[i].x-cadCenterX;
+    const y=cadControlPoints[i].y-cadCenterY;
+    const predE=a*x-b*y,predN=b*x+a*y;
+    const error=Math.hypot(predE-pairs[i].east,predN-pairs[i].north);
+    sumSq+=error*error;maxError=Math.max(maxError,error);
+  }
+  return {a,b,scale,angle:Math.atan2(b,a)*180/Math.PI,cadCenterX,cadCenterY,
+    eastCenter:0,northCenter:0,lat0,lng0,rmsError:Math.sqrt(sumSq/4),maxError};
 }
 function geoPoints(e){return entityPoints(e).filter(validCADPoint).map(cadToLatLon).filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));}
 
@@ -1003,8 +1036,8 @@ function drawCAD(){
   layerCAD.clearLayers();if(!entities.length)return;
   const boxFusion = buildBoxFusionGroups();
   const mode=document.getElementById('mode').value;
-  if(mode==='local'&&(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2)){
-    status('anchorStatus','Faltan los 2 puntos CAD y sus 2 ubicaciones en el mapa.','small');
+  if(mode==='local'&&(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4)){
+    status('anchorStatus','Faltan los 4 puntos CAD y sus 4 ubicaciones en el mapa.','small');
     return;
   }
 
@@ -1196,7 +1229,7 @@ async function exportAskSelection(type){
     exportPolygonMode='cad';
     status('exportMsg','Dibuja el contorno con clics. Haz clic sobre el primer punto para cerrar y descargar automáticamente.','status warn');drawCADPreview();
   }else{
-    if(document.getElementById('mode').value==='local'&&(!manualTransform||mapControlPoints.length<2)){status('exportMsg','Primero completa la georreferenciación entre DFX y mapa.','status warn');return;}
+    if(document.getElementById('mode').value==='local'&&(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4)){status('exportMsg','Primero completa la georreferenciación entre DFX y mapa.','status warn');return;}
     exportPolygonMode='map';map.doubleClickZoom.disable();
     status('exportMsg','Dibuja el contorno con clics. Haz clic sobre el primer punto para cerrar y descargar automáticamente.','status warn');
   }
@@ -1211,27 +1244,27 @@ map.on('click',ev=>{
     exportPolygonGeo.push([ev.latlng.lat,ev.latlng.lng]);exportRefreshPolygon();
     status('exportMsg',`Polígono en mapa: ${exportPolygonGeo.length} vértice(s). Haz clic en el primer punto para cerrar.`,'status warn');return;
   }
-  if(document.getElementById('mode').value!=='local'||cadControlPoints.length<2)return;
-  if(mapControlPoints.length>=2)return;
+  if(document.getElementById('mode').value!=='local'||cadControlPoints.length!==4)return;
+  if(mapControlPoints.length>=4)return;
   mapControlPoints.push(ev.latlng);
   const n=mapControlPoints.length;
-  L.marker(ev.latlng,{draggable:false}).addTo(mapControlMarkers).bindPopup(`Punto de mapa ${n}`).openPopup();
+  L.marker(ev.latlng,{draggable:false}).addTo(mapControlMarkers)
+    .bindPopup(`Punto de mapa ${n}`).openPopup();
   updateControlStatus();
-  if(mapControlPoints.length===2){
-    manualTransform=true;
-    const cp1=cadControlPoints[0],cp2=cadControlPoints[1],mp1=mapControlPoints[0],mp2=mapControlPoints[1],
-          cadDist=Math.hypot(cp2.x-cp1.x,cp2.y-cp1.y),
-          latRef=(mp1.lat+mp2.lat)/2,
-          east=(mp2.lng-mp1.lng)*111320*Math.cos(latRef*Math.PI/180),
-          north=(mp2.lat-mp1.lat)*111320,
-          geoDist=Math.hypot(east,north),
-          ang=(Math.atan2(north,east)-Math.atan2(cp2.y-cp1.y,cp2.x-cp1.x))*180/Math.PI;
-    document.getElementById('scale').value=(cadDist>0?geoDist/cadDist:1).toFixed(6);
-    document.getElementById('rotation').value=ang.toFixed(3);
-    status('mapPickStatus',`2 puntos definidos · Escala ${document.getElementById('scale').value} m/unidad · Rotación ${ang.toFixed(3)}°. Vista calculada.`,'status');
-    drawCAD();
-    if(layerCAD.getLayers().length){try{map.fitBounds(layerCAD.getBounds(),{padding:[35,35],maxZoom:17});}catch(e){console.warn('No se pudo ajustar vista a entidades:',e);}}
-  }else status('mapPickStatus','Selecciona en el mapa el punto que corresponde al CAD 2.','small');
+  if(mapControlPoints.length===4){
+    try{
+      manualTransform=calculateManualTransform();
+      const t=manualTransform;
+      document.getElementById('scale').value=t.scale.toFixed(8);
+      document.getElementById('rotation').value=t.angle.toFixed(5);
+      status('mapPickStatus',`4 puntos definidos · Escala ${t.scale.toFixed(8)} m/unidad · Rotación ${t.angle.toFixed(5)}° · Error RMS ${t.rmsError.toFixed(2)} m · Error máximo ${t.maxError.toFixed(2)} m.`,'status');
+      drawCAD();
+      if(layerCAD.getLayers().length){try{map.fitBounds(layerCAD.getBounds(),{padding:[35,35],maxZoom:17});}catch(e){console.warn('No se pudo ajustar vista a entidades:',e);}}
+    }catch(err){
+      manualTransform=null;
+      status('mapPickStatus',err.message||'No se pudo calcular la georreferenciación.','status warn');
+    }
+  }else status('mapPickStatus',`Selecciona en el mapa el punto que corresponde al CAD ${n+1}.`,'small');
 });
 map.on('mousemove',ev=>{if(exportPolygonMode==='map'&&exportPolygonGeo.length){exportPolygonCursorGeo=[ev.latlng.lat,ev.latlng.lng];exportRefreshPolygon();}});
 map.on('dblclick',ev=>{if(exportPolygonMode==='map')ev.originalEvent?.preventDefault();});
@@ -1264,9 +1297,9 @@ cadCanvas.addEventListener('click',ev=>{
     status('polyMeasureResults',`Área de medición: ${polyMeasurePolygon.length} vértice(s). Haz doble clic para calcular.`,'status warn');
     return;
   }
-  if(cadControlPoints.length>=2)return;
+  if(cadControlPoints.length>=4)return;
   cadControlPoints.push({x,y});drawCADPreview();updateControlStatus();
-  if(cadControlPoints.length===2)status('mapPickStatus','CAD 1 y CAD 2 elegidos. Ahora marca CAD 1 en el mapa satelital.','status warn');
+  if(cadControlPoints.length===4)status('mapPickStatus','Los 4 puntos CAD están elegidos. Ahora marca CAD 1 en el mapa satelital.','status warn');
 });
 cadCanvas.addEventListener('mousemove',ev=>{
   if(exportPolygonMode==='cad'&&exportPolygonCAD.length){const pt=canvasPoint(ev),tr=cadTransform();exportPolygonCursorCAD={x:extent.minX+(pt.x-tr.ox)/tr.scale,y:extent.maxY-(pt.y-tr.oy)/tr.scale};drawCADPreview();}
@@ -1320,7 +1353,7 @@ document.getElementById('resetControlPoints').onclick=()=>{
   cadControlPoints=[];mapControlPoints=[];manualTransform=null;anchor=null;
   cadView={zoom:1,panX:0,panY:0};mapControlMarkers.clearLayers();
   drawCADPreview();updateControlStatus();layerCAD.clearLayers();
-  status('mapPickStatus','Selecciona primero dos puntos CAD en el render.','small');
+  status('mapPickStatus','Selecciona primero cuatro puntos CAD en el render.','small');
   status('anchorStatus','Puntos de control reiniciados.','small');
 };
 
@@ -1480,9 +1513,9 @@ function drawMetrajePolygonOverlay(){
 
 function updateControlStatus(){
   const cs=document.getElementById('cadPickStatus');
-  cs.textContent=`CAD 1: ${cadControlPoints[0]?'seleccionado':'pendiente'} · CAD 2: ${cadControlPoints[1]?'seleccionado':'pendiente'}`;
-  document.getElementById('mapPickStatus').textContent=`Mapa 1: ${mapControlPoints[0]?'seleccionado':'pendiente'} · Mapa 2: ${mapControlPoints[1]?'seleccionado':'pendiente'}`;
-  status('anchorStatus',`CAD 1/2: ${cadControlPoints.length}/2 · Mapa 1/2: ${mapControlPoints.length}/2`,'small');
+  cs.textContent=[1,2,3,4].map(n=>`CAD ${n}: ${cadControlPoints[n-1]?'seleccionado':'pendiente'}`).join(' · ');
+  document.getElementById('mapPickStatus').textContent=[1,2,3,4].map(n=>`Mapa ${n}: ${mapControlPoints[n-1]?'seleccionado':'pendiente'}`).join(' · ');
+  status('anchorStatus',`CAD: ${cadControlPoints.length}/4 · Mapa: ${mapControlPoints.length}/4`,'small');
 }
 
 document.getElementById('refresh').onclick=drawCAD;
@@ -1948,9 +1981,15 @@ if(typeof formatBoxFusionsHTML !== 'function'){
 /* ============================================================
    ETAPA 23 · EXPORTACIÓN KML / KMZ
    ============================================================ */
+/* ============================================================
+   ETAPA 23.1 · UTILIDADES DE COLOR Y CAPAS PARA EXPORTACIÓN
+   ============================================================ */
 function kmlColor(e){return kmlColorFromHex(entityColor(e));}
 function normalizeLayerName(name){return String(name??'').trim().toLocaleUpperCase('es-MX');}
 
+/* ============================================================
+   ETAPA 23.2 · ESTILOS E ICONOS DE BLOQUES
+   ============================================================ */
 function blockStyle(name){
   if(!name) return 'default';
   try{
@@ -2021,9 +2060,12 @@ function isTombstoneInsert(e){
   return n.includes('TOMB') || n.includes('LAPIDA') || n.includes('LÁPIDA');
 }
 
+/* ============================================================
+   ETAPA 23.3 · CONSTRUCCIÓN DEL DOCUMENTO KML
+   ============================================================ */
 function buildKml(includeGeneratedIcons=false){
-  if(document.getElementById('mode').value==='local'&&(!manualTransform||cadControlPoints.length<2||mapControlPoints.length<2))
-    throw new Error('Selecciona 2 puntos en el DXF y los 2 puntos correspondientes en el mapa.');
+  if(document.getElementById('mode').value==='local'&&(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4))
+    throw new Error('Selecciona los 4 puntos en el DXF y sus 4 correspondencias en el mapa.');
   const placemarksByLayer=new Map(),classifiedPolylines=new Map();
   const addPlacemark=(layer,xml,entity=null,isLinear=false)=>{
     const key=String(layer||'0'),fiber=selectedLayerValues('fiberLayer'),duct=selectedLayerValues('ductLayer');
@@ -2180,6 +2222,9 @@ function buildKml(includeGeneratedIcons=false){
   return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PETES DWG-DFX TO KMZ / KMZ</name>${folders}</Document></kml>`;
 }
 
+/* ============================================================
+   ETAPA 23.4 · DESCARGA Y EXPORTACIÓN KML / KMZ
+   ============================================================ */
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}
 
 function runKmlExport(){
