@@ -637,6 +637,7 @@ function rgbHexFromTrueColor(value){const n=Number(value);if(!Number.isFinite(n)
 function aciHex(index){const i=Math.abs(Number(index));const fixed={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',30:'#ff7f00',132:'#00a5ff'};return fixed[i]||null;}
 function layerColorReal(name){const layers=dxf?.tables?.layer?.layers||{};const l=layers[name]||layers[String(name).toUpperCase()]||{};if(l.trueColor!=null)return rgbHexFromTrueColor(l.trueColor);if(l.color!=null)return aciHex(l.color)||layerColor(name);if(l.colorIndex!=null)return aciHex(l.colorIndex)||layerColor(name);return layerColor(name);}
 
+
 function entityColor(e){
   if(!e) return '#ffffff';
   if(typeof e === 'string' && e.startsWith('#')) return e;
@@ -644,96 +645,85 @@ function entityColor(e){
   const rgbIntToHex = (n)=>{
     n = Number(n);
     if(!Number.isFinite(n) || n<0) return null;
-    if(n===0) return '#000000';
     const r=(n>>16)&255, g=(n>>8)&255, b=n&255;
     return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
   };
 
   const ACI = [
-    '#000000','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffffff','#808080','#c0c0c0',
-    '#ff0000','#ff8080','#ffbfbf','#ff0000','#ff8080','#ffbfbf','#800000','#804040','#bf8080','#800000',
-    '#804040','#bf8080','#ff8000','#ffb380','#ffccb3','#ff8000','#ffb380','#ffccb3','#804000','#805a40',
-    '#ff7f00','#804000','#805a40','#bfae8c','#ffff00','#ffff80','#ffffbf','#ffff00','#ffff80','#ffffbf',
-    '#808000','#808040','#bfbf80','#808000','#808040','#bfbf80','#00ff00','#80ff80','#bfffbf','#00ff00',
-    '#80ff80','#bfffbf','#008000','#408040','#80bf80','#008000','#408040','#80bf80','#00ff80','#80ffb3',
-    '#bfffcc','#00ff80','#80ffb3','#bfffcc','#008040','#40805a','#80bfae','#008040','#40805a','#80bfae',
-    '#00ffff','#80ffff','#bfffff','#00ffff','#80ffff','#bfffff','#008080','#408080','#80bfbf','#008080',
-    '#408080','#80bfbf','#0080ff','#80b3ff','#bfccff','#0080ff','#80b3ff','#bfccff','#004080','#405a80',
-    '#8091bf','#004080','#405a80','#8091bf','#0000ff','#8080ff','#bfbfff','#0000ff','#8080ff','#bfbfff',
-    '#000080','#404080','#8080bf','#000080','#404080','#8080bf','#8000ff','#b380ff','#ccbfff','#8000ff',
-    '#b380ff','#ccbfff','#400080','#5a4080','#8c80bf','#400080','#5a4080','#8c80bf','#ff00ff','#ff80ff',
-    '#ffccff','#ff00ff','#ff80ff','#ffccff','#800080','#804080','#bf80bf','#800080','#804080','#bf80bf',
-    '#ff0080','#ff80b3','#ffbfcc','#ff0080','#ff80b3','#ffbfcc','#800040','#80405a','#bf8091','#800040',
-    '#80405a','#bf8091','#ff0000','#ff3030','#ff5a5a','#ff7d7d','#ff9e9e','#ffbfbf','#ffdfdf','#ffffff',
-    '#d8d8d8','#b8b8b8','#9a9a9a','#7c7c7c','#5f5f5f','#434343','#282828','#000000','#ff0000','#ff5a00',
-    '#ff9e00','#ffcc00','#ffff00','#ccff00','#9eff00','#5aff00','#00ff00','#00ff5a','#00ff9e','#00ffcc',
-    '#00ffff','#00ccff','#009eff','#005aff','#0000ff','#5a00ff','#9e00ff','#cc00ff','#ff00ff','#ff00cc',
-    '#ff009e','#ff005a','#ff0000','#ff2a00','#ff5500','#ff7f00','#ffaa00','#ffd400','#ffff00','#d4ff00',
-    '#aaff00','#7fff00','#55ff00','#2aff00','#00ff00','#00ff2a','#00ff55','#00ff7f','#00ffaa','#00ffd4',
-    '#00ffff','#00d4ff','#00aaff','#007fff','#0055ff','#002aff','#0000ff','#2a00ff','#5500ff','#7f00ff',
-    '#aa00ff','#d400ff','#ff00ff','#ff00d4','#ff00aa','#ff007f','#ff0055','#ff002a','#ff0000','#ff3d00',
-    '#ff7a00','#ffb800','#fff500','#ffff00','#d8ff00','#a6ff00','#6eff00','#37ff00','#00ff00','#00ff37',
-    '#00ff6e','#00ffa6','#00ffd8','#00ffff','#00d8ff','#00a6ff','#006eff','#0037ff','#0000ff','#3700ff',
-    '#6e00ff','#a600ff','#d800ff','#ff00ff','#ff00d8','#ff00a6','#ff006e','#ff0037','#ff0000','#ff1e00',
-    '#ff3c00','#ff5a00','#ff7800','#ff9600','#ffb400','#ffd200','#fff000','#ffff00','#e0ff00','#c2ff00',
-    '#a3ff00','#85ff00','#67ff00','#49ff00','#2bff00','#0dff00','#00ff00','#00ff1e','#00ff3c','#00ff5a',
-    '#00ff78','#00ff96','#00ffb4','#00ffd2','#00fff0','#00ffff','#00f0ff','#00d2ff','#00b4ff','#0096ff',
-    '#0078ff','#005aff','#003cff','#001eff','#0000ff','#1e00ff','#3c00ff','#5a00ff','#7800ff','#9600ff',
-    '#b400ff','#d200ff','#f000ff','#ff00ff','#ff00f0','#ff00d2','#ff00b4','#ff0096','#ff0078','#ff005a',
-    '#ff003c','#ff001e'
+    '#000000','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffffff',
+    '#808080','#c0c0c0'
   ];
 
-  const isByLayer = Number(e.colorIndex)===256 || Number(e.color)===256;
-  const isByBlock = !isByLayer && (Number(e.colorIndex)===0 || (e.colorIndex===undefined && Number(e.color)===0));
+  const aciHex = (index)=>{
+    index=Number(index);
+    if(!Number.isInteger(index)||index<1||index>9)return null;
+    return ACI[index];
+  };
 
-  if(!isByLayer && !isByBlock && e.trueColor!==undefined && e.trueColor!==null && Number(e.trueColor)!==0){
-    const h = rgbIntToHex(e.trueColor);
-    if(h) return h;
-  }
-
-  if(!isByBlock && typeof e.color === 'string' && e.color.startsWith('#')) return e.color;
-  if(!isByBlock && e.color!==undefined && e.color!==null && e.color!==''){
-    const n = Number(e.color);
-    if(Number.isFinite(n) && n>0 && n!==256){
-      const h = rgbIntToHex(n);
-      if(h) return h;
-    }
-  }
-
-  if(!isByLayer && !isByBlock && e.colorIndex!==undefined && e.colorIndex!==null && e.colorIndex!==''){
-    const n = Number(e.colorIndex);
-    if(Number.isFinite(n) && n>0 && n!==256 && ACI[n]) return ACI[n];
-  }
-
+  // Buscar la capa original de la entidad
+  let lay=null;
   if(e.layer){
-    let lay = null;
     try{
-      lay = dxf?.tables?.layer?.layers?.[e.layer] || null;
-      if(!lay && Array.isArray(dxf?.tables?.layer?.layers)) lay = dxf.tables.layer.layers.find(l=>l.name===e.layer);
-      if(!lay && dxf?.tables?.layers) lay = dxf.tables.layers[e.layer];
+      lay=dxf?.tables?.layer?.layers?.[e.layer]||null;
+      if(!lay&&Array.isArray(dxf?.tables?.layer?.layers)){
+        lay=dxf.tables.layer.layers.find(l=>l.name===e.layer);
+      }
+      if(!lay&&dxf?.tables?.layers){
+        lay=dxf.tables.layers[e.layer]||null;
+      }
     }catch(_){}
+  }
+
+  // Determinar si la entidad hereda el color de su capa
+  const colorIndex=Number(e.colorIndex);
+  const color=Number(e.color);
+
+  const byLayer=
+    colorIndex===256 ||
+    color===256 ||
+    (e.colorIndex==null && e.color==null);
+
+  // Si es ByLayer, respetar el color real de la capa
+  if(byLayer){
     if(lay){
-      if(lay.trueColor && Number(lay.trueColor)!==0){
-        const h = rgbIntToHex(lay.trueColor);
-        if(h) return h;
+      if(lay.trueColor!==undefined&&lay.trueColor!==null){
+        const h=rgbIntToHex(lay.trueColor);
+        if(h)return h;
       }
-      if(typeof lay.color === 'string' && lay.color.startsWith('#')) return lay.color;
-      if(lay.color!==undefined && lay.color!==null && lay.color!==''){
-        const n = Number(lay.color);
-        if(Number.isFinite(n) && n>0 && n!==256){
-          const h = rgbIntToHex(n);
-          if(h) return h;
-        }
+
+      if(typeof lay.color==='string'&&lay.color.startsWith('#')){
+        return lay.color;
       }
-      if(lay.colorIndex!==undefined && lay.colorIndex!==null && lay.colorIndex!==''){
-        const n = Number(lay.colorIndex);
-        if(Number.isFinite(n) && n>0 && n!==256 && ACI[n]) return ACI[n];
+
+      const lc=Number(lay.colorIndex??lay.color);
+      if(lc>0&&lc!==256){
+        const h=aciHex(lc);
+        if(h)return h;
       }
     }
+    return '#ffffff';
+  }
+
+  // TrueColor propio de la entidad
+  if(e.trueColor!==undefined&&e.trueColor!==null){
+    const h=rgbIntToHex(e.trueColor);
+    if(h)return h;
+  }
+
+  // Color ACI propio de la entidad
+  if(Number.isInteger(colorIndex)&&colorIndex>0&&colorIndex!==256){
+    const h=aciHex(colorIndex);
+    if(h)return h;
+  }
+
+  // Compatibilidad con entidades que contienen color hexadecimal
+  if(typeof e.color==='string'&&e.color.startsWith('#')){
+    return e.color;
   }
 
   return '#ffffff';
 }
+
 
 function kmlColorFromHex(hex,alpha='ff'){const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);}
 function layerColor(name){const palette=['#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff','#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'];let names=Object.keys(layerInfo).sort(),idx=Math.max(0,names.indexOf(name));return palette[idx%palette.length];}
