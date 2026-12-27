@@ -633,11 +633,44 @@ analyze.addEventListener('click',async()=>{
 /* ============================================================
    ETAPA 9 · COLORES Y CAPAS
    ============================================================ */
-function rgbHexFromTrueColor(value){const n=Number(value);if(!Number.isFinite(n))return null;return '#'+(n>>>0).toString(16).padStart(6,'0').slice(-6);}
-function aciHex(index){const i=Math.abs(Number(index));const fixed={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#ffffff',8:'#808080',9:'#c0c0c0',30:'#ff7f00',132:'#00a5ff'};return fixed[i]||null;}
-function layerColorReal(name){const layers=dxf?.tables?.layer?.layers||{};const l=layers[name]||layers[String(name).toUpperCase()]||{};if(l.trueColor!=null)return rgbHexFromTrueColor(l.trueColor);if(l.color!=null)return aciHex(l.color)||layerColor(name);if(l.colorIndex!=null)return aciHex(l.colorIndex)||layerColor(name);return layerColor(name);}
 
+function rgbHexFromTrueColor(value){
+  const n=Number(value);
+  if(!Number.isFinite(n))return null;
+  return '#'+(n>>>0).toString(16).padStart(6,'0').slice(-6);
+}
 
+// Una sola tabla de colores ACI para toda la aplicación
+function aciHex(index){
+  const i=Math.abs(Number(index));
+
+  const fixed={
+    1:'#ff0000',
+    2:'#ffff00',
+    3:'#00ff00',
+    4:'#00ffff',
+    5:'#0000ff',
+    6:'#ff00ff',
+    7:'#ffffff',
+    8:'#808080',
+    9:'#c0c0c0',
+    30:'#ff7f00',
+    132:'#00bdbd'
+  };
+
+  return fixed[i]||null;
+}
+
+function layerColorReal(name){
+  const layers=dxf?.tables?.layer?.layers||{};
+  const l=layers[name]||layers[String(name).toUpperCase()]||{};
+
+  if(l.trueColor!=null)return rgbHexFromTrueColor(l.trueColor);
+  if(l.color!=null)return aciHex(l.color)||layerColor(name);
+  if(l.colorIndex!=null)return aciHex(l.colorIndex)||layerColor(name);
+
+  return layerColor(name);
+}
 
 function entityColor(e){
   if(!e) return '#ffffff';
@@ -646,65 +679,25 @@ function entityColor(e){
   const rgbIntToHex = (n)=>{
     n=Number(n);
     if(!Number.isFinite(n)||n<0)return null;
+
     const r=(n>>16)&255;
     const g=(n>>8)&255;
     const b=n&255;
+
     return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
-  };
-
-  // Tabla ACI completa original
-  const ACI = [
-    '#000000','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffffff','#808080','#c0c0c0',
-    '#ff0000','#ff8080','#ffbfbf','#ff0000','#ff8080','#ffbfbf','#800000','#804040','#bf8080','#800000',
-    '#804040','#bf8080','#ff8000','#ffb380','#ffccb3','#ff8000','#ffb380','#ffccb3','#804000','#805a40',
-    '#ff7f00','#804000','#805a40','#bfae8c','#ffff00','#ffff80','#ffffbf','#ffff00','#ffff80','#ffffbf',
-    '#808000','#808040','#bfbf80','#808000','#808040','#bfbf80','#00ff00','#80ff80','#bfffbf','#00ff00',
-    '#80ff80','#bfffbf','#008000','#408040','#80bf80','#008000','#408040','#80bf80','#00ff80','#80ffb3',
-    '#bfffcc','#00ff80','#80ffb3','#bfffcc','#008040','#40805a','#80bfae','#008040','#40805a','#80bfae',
-    '#00ffff','#80ffff','#bfffff','#00ffff','#80ffff','#bfffff','#008080','#408080','#80bfbf','#008080',
-    '#408080','#80bfbf','#0080ff','#80b3ff','#bfccff','#0080ff','#80b3ff','#bfccff','#004080','#405a80',
-    '#8091bf','#004080','#405a80','#8091bf','#0000ff','#8080ff','#bfbfff','#0000ff','#8080ff','#bfbfff',
-    '#000080','#404080','#8080bf','#000080','#404080','#8080bf','#8000ff','#b380ff','#ccbfff','#8000ff',
-    '#b380ff','#ccbfff','#400080','#5a4080','#8c80bf','#400080','#5a4080','#8c80bf','#ff00ff','#ff80ff',
-    '#ffccff','#ff00ff','#ff80ff','#ffccff','#800080','#804080','#bf80bf','#800080','#804080','#bf80bf',
-    '#ff0080','#ff80b3','#ffbfcc','#ff0080','#ff80b3','#ffbfcc','#800040','#80405a','#bf8091','#800040',
-    '#80405a','#bf8091','#ff0000','#ff3030','#ff5a5a','#ff7d7d','#ff9e9e','#ffbfbf','#ffdfdf','#ffffff',
-    '#d8d8d8','#b8b8b8','#9a9a9a','#7c7c7c','#5f5f5f','#434343','#282828','#000000','#ff0000','#ff5a00',
-    '#ff9e00','#ffcc00','#ffff00','#ccff00','#9eff00','#5aff00','#00ff00','#00ff5a','#00ff9e','#00ffcc',
-    '#00ffff','#00ccff','#009eff','#005aff','#0000ff','#5a00ff','#9e00ff','#cc00ff','#ff00ff','#ff00cc',
-    '#ff009e','#ff005a','#ff0000','#ff2a00','#ff5500','#ff7f00','#ffaa00','#ffd400','#ffff00','#d4ff00',
-    '#aaff00','#7fff00','#55ff00','#2aff00','#00ff00','#00ff2a','#00ff55','#00ff7f','#00ffaa','#00ffd4',
-    '#00ffff','#00d4ff','#00aaff','#007fff','#0055ff','#002aff','#0000ff','#2a00ff','#5500ff','#7f00ff',
-    '#aa00ff','#d400ff','#ff00ff','#ff00d4','#ff00aa','#ff007f','#ff0055','#ff002a','#ff0000','#ff3d00',
-    '#ff7a00','#ffb800','#fff500','#ffff00','#d8ff00','#a6ff00','#6eff00','#37ff00','#00ff00','#00ff37',
-    '#00ff6e','#00ffa6','#00ffd8','#00ffff','#00d8ff','#00a6ff','#006eff','#0037ff','#0000ff','#3700ff',
-    '#6e00ff','#a600ff','#d800ff','#ff00ff','#ff00d8','#ff00a6','#ff006e','#ff0037','#ff0000','#ff1e00',
-    '#ff3c00','#ff5a00','#ff7800','#ff9600','#ffb400','#ffd200','#fff000','#ffff00','#e0ff00','#c2ff00',
-    '#a3ff00','#85ff00','#67ff00','#49ff00','#2bff00','#0dff00','#00ff00','#00ff1e','#00ff3c','#00ff5a',
-    '#00ff78','#00ff96','#00ffb4','#00ffd2','#00fff0','#00ffff','#00f0ff','#00d2ff','#00b4ff','#0096ff',
-    '#0078ff','#005aff','#003cff','#001eff','#0000ff','#1e00ff','#3c00ff','#5a00ff','#7800ff','#9600ff',
-    '#b400ff','#d200ff','#f000ff','#ff00ff','#ff00f0','#ff00d2','#ff00b4','#ff0096','#ff0078','#ff005a',
-    '#ff003c','#ff001e'
-  ];
-
-  const aciHex=(index)=>{
-    const n=Number(index);
-    if(!Number.isInteger(n)||n<1||n>255)return null;
-
-    // Corrección ACI 132: cian
-    if(n===132) return '#00bdbd';
-
-    return ACI[n]||null;
   };
 
   // Localizar capa original
   let lay=null;
+
   if(e.layer){
     try{
       lay=dxf?.tables?.layer?.layers?.[e.layer]||null;
+
       if(!lay&&Array.isArray(dxf?.tables?.layer?.layers)){
         lay=dxf.tables.layer.layers.find(l=>l.name===e.layer);
       }
+
       if(!lay&&dxf?.tables?.layers){
         lay=dxf.tables.layers[e.layer]||null;
       }
@@ -720,14 +713,21 @@ function entityColor(e){
 
   if(byLayer){
     if(lay){
+
       if(lay.trueColor!=null&&Number(lay.trueColor)!==0){
         const h=rgbIntToHex(lay.trueColor);
         if(h)return h;
       }
 
       const lci=Number(lay.colorIndex);
+
       if(lci>0&&lci!==256){
         const h=aciHex(lci);
+        if(h)return h;
+      }
+
+      if(lay.color!=null){
+        const h=aciHex(lay.color);
         if(h)return h;
       }
 
@@ -735,6 +735,7 @@ function entityColor(e){
         return lay.color;
       }
     }
+
     return '#ffffff';
   }
 
@@ -757,44 +758,135 @@ function entityColor(e){
   return '#ffffff';
 }
 
+function kmlColorFromHex(hex,alpha='ff'){
+  const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');
+  return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);
+}
 
-function kmlColorFromHex(hex,alpha='ff'){const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);}
-function layerColor(name){const palette=['#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff','#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'];let names=Object.keys(layerInfo).sort(),idx=Math.max(0,names.indexOf(name));return palette[idx%palette.length];}
+function layerColor(name){
+  const palette=[
+    '#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff',
+    '#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'
+  ];
 
-function selectedLayerValues(id){const sel=document.getElementById(id);if(!sel)return [];if(sel.classList.contains('layer-check-list'))return [...sel.querySelectorAll('input[data-layer-choice]:checked')].map(c=>c.value).filter(Boolean);return [...sel.selectedOptions].map(o=>o.value).filter(Boolean);}
-function restoreSelectedLayers(sel,values){const keep=new Set(values||[]);if(sel.classList.contains('layer-check-list')){sel.querySelectorAll('input[data-layer-choice]').forEach(c=>c.checked=keep.has(c.value));return;}[...sel.options].forEach(o=>o.selected=keep.has(o.value));}
+  let names=Object.keys(layerInfo).sort();
+  let idx=Math.max(0,names.indexOf(name));
+
+  return palette[idx%palette.length];
+}
+
+function selectedLayerValues(id){
+  const sel=document.getElementById(id);
+  if(!sel)return [];
+
+  if(sel.classList.contains('layer-check-list')){
+    return [...sel.querySelectorAll('input[data-layer-choice]:checked')]
+      .map(c=>c.value).filter(Boolean);
+  }
+
+  return [...sel.selectedOptions].map(o=>o.value).filter(Boolean);
+}
+
+function restoreSelectedLayers(sel,values){
+  const keep=new Set(values||[]);
+
+  if(sel.classList.contains('layer-check-list')){
+    sel.querySelectorAll('input[data-layer-choice]').forEach(c=>{
+      c.checked=keep.has(c.value);
+    });
+    return;
+  }
+
+  [...sel.options].forEach(o=>o.selected=keep.has(o.value));
+}
 
 function renderClassificationLayerSelectors(){
-  const activeNames=Object.keys(layerInfo).filter(n=>activeLayers[n]!==false).sort((a,b)=>a.localeCompare(b,'es'));
+  const activeNames=Object.keys(layerInfo)
+    .filter(n=>activeLayers[n]!==false)
+    .sort((a,b)=>a.localeCompare(b,'es'));
+
   ['fiberLayer','ductLayer'].forEach(id=>{
-    const sel=document.getElementById(id);if(!sel)return;
+    const sel=document.getElementById(id);
+    if(!sel)return;
+
     const current=selectedLayerValues(id);
-    sel.innerHTML=activeNames.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+
+    sel.innerHTML=activeNames
+      .map(n=>`<option value="${esc(n)}">${esc(n)}</option>`)
+      .join('');
+
     restoreSelectedLayers(sel,current.filter(n=>activeNames.includes(n)));
   });
 }
 
 function renderLayers(){
-  const box=document.getElementById('layersList');if(!box)return;
+  const box=document.getElementById('layersList');
+  if(!box)return;
+
   const names=Object.keys(layerInfo).sort();
-  box.innerHTML=names.map(n=>`<label style="display:flex;align-items:center;gap:8px;margin:6px 0;padding:5px;border-bottom:1px solid #263852"><input type="checkbox" data-layer-toggle="${esc(n)}" ${activeLayers[n]!==false?'checked':''}><span style="display:inline-block;width:13px;height:13px;border-radius:3px;background:${layerColor(n)}"></span><span style="flex:1">${esc(n)}</span><small>${layerInfo[n]}</small></label>`).join('')||'<div class="small">Sin layers detectados.</div>';
+
+  box.innerHTML=names.map(n=>`
+    <label style="display:flex;align-items:center;gap:8px;margin:6px 0;padding:5px;border-bottom:1px solid #263852">
+      <input type="checkbox" data-layer-toggle="${esc(n)}" ${activeLayers[n]!==false?'checked':''}>
+      <span style="display:inline-block;width:13px;height:13px;border-radius:3px;background:${layerColor(n)}"></span>
+      <span style="flex:1">${esc(n)}</span>
+      <small>${layerInfo[n]}</small>
+    </label>
+  `).join('')||'<div class="small">Sin layers detectados.</div>';
+
   box.querySelectorAll('[data-layer-toggle]').forEach(cb=>cb.onchange=()=>{
     activeLayers[cb.dataset.layerToggle]=cb.checked;
-    renderClassificationLayerSelectors();renderMetrajeLayerSelector();renderPolylineMeasureLayerSelector();
-    drawCADPreview();drawCAD();renderBlocks();renderBoxFusionLayers();updateLayersMsg();
+
+    renderClassificationLayerSelectors();
+    renderMetrajeLayerSelector();
+    renderPolylineMeasureLayerSelector();
+
+    drawCADPreview();
+    drawCAD();
+    renderBlocks();
+    renderBoxFusionLayers();
+    updateLayersMsg();
   });
-  renderClassificationLayerSelectors();renderMetrajeLayerSelector();renderPolylineMeasureLayerSelector();updateLayersMsg();
+
+  renderClassificationLayerSelectors();
+  renderMetrajeLayerSelector();
+  renderPolylineMeasureLayerSelector();
+  updateLayersMsg();
 }
 
 function updateLayersMsg(){
-  const total=Object.keys(layerInfo).length,active=Object.keys(layerInfo).filter(n=>activeLayers[n]!==false).length,entitiesOn=entities.filter(e=>activeLayers[e.layer||'0']!==false).length;
-  const el=document.getElementById('layersMsg');
-  if(el)el.textContent=`${active}/${total} layers activos · ${entitiesOn}/${entities.length} entidades visibles/exportables`;
-}
-function layerIsActive(e){return activeLayers[e?.layer||'0']!==false;}
-document.getElementById('layersAll').onclick=()=>{Object.keys(layerInfo).forEach(n=>activeLayers[n]=true);renderLayers();drawCADPreview();drawCAD();renderBlocks();renderBoxFusionLayers();};
-document.getElementById('layersNone').onclick=()=>{Object.keys(layerInfo).forEach(n=>activeLayers[n]=false);renderLayers();drawCADPreview();drawCAD();renderBlocks();renderBoxFusionLayers();};
+  const total=Object.keys(layerInfo).length;
+  const active=Object.keys(layerInfo).filter(n=>activeLayers[n]!==false).length;
+  const entitiesOn=entities.filter(e=>activeLayers[e.layer||'0']!==false).length;
 
+  const el=document.getElementById('layersMsg');
+
+  if(el){
+    el.textContent=`${active}/${total} layers activos · ${entitiesOn}/${entities.length} entidades visibles/exportables`;
+  }
+}
+
+function layerIsActive(e){
+  return activeLayers[e?.layer||'0']!==false;
+}
+
+document.getElementById('layersAll').onclick=()=>{
+  Object.keys(layerInfo).forEach(n=>activeLayers[n]=true);
+  renderLayers();
+  drawCADPreview();
+  drawCAD();
+  renderBlocks();
+  renderBoxFusionLayers();
+};
+
+document.getElementById('layersNone').onclick=()=>{
+  Object.keys(layerInfo).forEach(n=>activeLayers[n]=false);
+  renderLayers();
+  drawCADPreview();
+  drawCAD();
+  renderBlocks();
+  renderBoxFusionLayers();
+};
 /* ============================================================
    ETAPA 10 · GEOMETRÍA Y CONVERSIÓN DE ENTIDADES
    ============================================================ */
