@@ -53,6 +53,11 @@ header p{margin:4px 0;color:var(--muted)}
 .field input,.field select{width:100%;padding:9px;background:#0b1525;color:var(--text);border:1px solid #30445f;border-radius:7px}
 .field select[multiple]{min-height:112px;padding:5px}
 .field select[multiple] option{padding:4px 6px}
+.layer-check-list{max-height:190px;overflow:auto;background:#0b1525;border:1px solid #30445f;border-radius:7px;padding:6px}
+.layer-check-list label{display:flex;align-items:center;gap:8px;padding:6px 5px;border-bottom:1px solid #263852;cursor:pointer}
+.layer-check-list label:last-child{border-bottom:0}
+.layer-check-list input{width:auto;flex:0 0 auto;margin:0;accent-color:#58b8ff}
+.layer-check-list .inactive-layer{color:#aab6c7}
 .btn{background:var(--accent);border:0;border-radius:8px;color:#071321;padding:10px 12px;font-weight:700;cursor:pointer}
 .btn.alt{background:#263a55;color:var(--text);border:1px solid #3c5675}
 .btn:disabled{opacity:.45;cursor:not-allowed}
@@ -95,7 +100,7 @@ header p{margin:4px 0;color:var(--muted)}
 <header>
   <div>
     <h1>🗺️ PETES DWG-DFX TO KMZ / KMZ</h1>
-    <p>DWG-DFX TO KMZ/p>
+    <p>DWG-DFX TO KMZ</p>
   </div>
   <span class="tag">petemtz1776@gmail.com</span>
 </header>
@@ -111,7 +116,7 @@ header p{margin:4px 0;color:var(--muted)}
   </div>
 
   <div class="tabs control-tabs" role="tablist" aria-label="Controles del proyecto">
-    <button type="button" class="tab-button active" data-tab="control-archivo" aria-selected="true">Archivo DXF</button>
+    <button type="button" class="tab-button active" data-tab="control-archivo" aria-selected="true">Archivo DWG-DFX</button>
     <button type="button" class="tab-button" data-tab="control-layers" aria-selected="false">Layers</button>
     <button type="button" class="tab-button" data-tab="control-posicionamiento" aria-selected="false">Posicionamiento</button>
     <button type="button" class="tab-button" data-tab="control-iconos" aria-selected="false">Iconos y lápidas</button>
@@ -124,9 +129,9 @@ header p{margin:4px 0;color:var(--muted)}
 
     <div class="tab-pane control-pane active" id="control-archivo" role="tabpanel">
       <div class="panel">
-        <h3>1 · Archivo DXF</h3>
+        <h3>1 · Archivo DWG-DFX</h3>
         <div class="field">
-          <label>Selecciona archivo DWG-DFX TO KMZ</label>
+          <label>Selecciona archivo DWG-DFX</label>
           <input id="file" type="file" accept=".dxf,.dwg">
         </div>
         <button id="analyze" class="btn" disabled>Analizar DXF</button>
@@ -229,12 +234,12 @@ header p{margin:4px 0;color:var(--muted)}
         <h3>5 · Agrupar cajas y fusiones</h3>
         <div class="field">
           <label>Layer NOMBRE DE CAJAS</label>
-          <select id="boxNameLayer" multiple size="6" aria-label="Layers de nombre de cajas"></select>
-          <div class="small">Puedes seleccionar varios layers con Ctrl + clic o Shift + clic.</div>
+          <div id="boxNameLayer" class="layer-check-list" aria-label="Layers de nombre de cajas"></div>
+          <div class="small">Marca uno o varios layers. También puedes seleccionar layers apagados.</div>
         </div>
         <div class="field">
           <label>Layer FUSIONES</label>
-          <select id="fusionLayer" multiple size="6" aria-label="Layers de fusiones"></select>
+          <div id="fusionLayer" class="layer-check-list" aria-label="Layers de fusiones"></div>
         </div>
         <div class="field">
           <label>Distancia máxima de asociación (unidades CAD; 0 = sin límite)</label>
@@ -733,8 +738,8 @@ function entityColor(e){
 function kmlColorFromHex(hex,alpha='ff'){const h=String(hex||'#ffffff').replace('#','').padStart(6,'0');return alpha+h.slice(4,6)+h.slice(2,4)+h.slice(0,2);}
 function layerColor(name){const palette=['#58b8ff','#ffcc44','#66dd99','#ff7799','#b58cff','#ff9f43','#4de1d1','#d4e157','#f28fff','#8da9ff'];let names=Object.keys(layerInfo).sort(),idx=Math.max(0,names.indexOf(name));return palette[idx%palette.length];}
 
-function selectedLayerValues(id){const sel=document.getElementById(id);return sel?[...sel.selectedOptions].map(o=>o.value).filter(Boolean):[];}
-function restoreSelectedLayers(sel,values){const keep=new Set(values||[]);[...sel.options].forEach(o=>o.selected=keep.has(o.value));}
+function selectedLayerValues(id){const sel=document.getElementById(id);if(!sel)return [];if(sel.classList.contains('layer-check-list'))return [...sel.querySelectorAll('input[data-layer-choice]:checked')].map(c=>c.value).filter(Boolean);return [...sel.selectedOptions].map(o=>o.value).filter(Boolean);}
+function restoreSelectedLayers(sel,values){const keep=new Set(values||[]);if(sel.classList.contains('layer-check-list')){sel.querySelectorAll('input[data-layer-choice]').forEach(c=>c.checked=keep.has(c.value));return;}[...sel.options].forEach(o=>o.selected=keep.has(o.value));}
 
 function renderClassificationLayerSelectors(){
   const activeNames=Object.keys(layerInfo).filter(n=>activeLayers[n]!==false).sort((a,b)=>a.localeCompare(b,'es'));
@@ -1570,13 +1575,13 @@ function renderBlocks(){
 function renderBoxFusionLayers(){
   const box=document.getElementById('boxNameLayer'),fusion=document.getElementById('fusionLayer');
   if(!box||!fusion)return;
-  const oldBox=selectedLayerValues('boxNameLayer'),oldFusion=selectedLayerValues('fusionLayer'),names=Object.keys(layerInfo).sort();
-  // Para agrupar cajas y fusiones se pueden elegir layers aunque estén apagados.
-  // El estado de visibilidad del layer no debe limitar esta selección.
-  const opts=names.map(n=>`<option value="${esc(n)}">${esc(n)}${activeLayers[n]===false?' (inactivo)':''}</option>`).join('');
-  box.innerHTML=opts;fusion.innerHTML=opts;
-  restoreSelectedLayers(box,oldBox.filter(n=>names.includes(n)));
-  restoreSelectedLayers(fusion,oldFusion.filter(n=>names.includes(n)));
+  const oldBox=selectedLayerValues('boxNameLayer'),oldFusion=selectedLayerValues('fusionLayer'),names=Object.keys(layerInfo).sort((a,b)=>a.localeCompare(b,'es'));
+  // Casillas independientes: permiten elegir layers activos e inactivos sin Ctrl+clic.
+  const renderList=(container,selected)=>{
+    container.innerHTML=names.map((n,i)=>`<label class="${activeLayers[n]===false?'inactive-layer':''}"><input type="checkbox" data-layer-choice value="${esc(n)}" ${selected.includes(n)?'checked':''}><span>${esc(n)}${activeLayers[n]===false?' (inactivo)':''}</span></label>`).join('')||'<div class="small">Analiza un DXF para mostrar sus layers.</div>';
+    container.querySelectorAll('input[data-layer-choice]').forEach(c=>c.addEventListener('change',()=>drawCAD()));
+  };
+  renderList(box,oldBox);renderList(fusion,oldFusion);
 }
 function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'').join('\n').trim();}
 
