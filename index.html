@@ -1942,45 +1942,100 @@ document.getElementById('polyMeasureLayer').addEventListener('change',()=>{const
    ETAPA 22 · CAJAS Y FUSIONES
    ============================================================ */
 
+
 function buildBoxFusionGroups(){
   const boxLayers=selectedLayerValues('boxNameLayer');
   const fusionLayers=selectedLayerValues('fusionLayer');
-  if(!boxLayers.length||!fusionLayers.length||!fusionLayers.some(n=>!boxLayers.includes(n)))return {enabled:false,boxIds:new Set(),fusionIds:new Set(),groups:[]};
-  // Leer las entidades de los layers seleccionados aunque estén apagados en el visor.
-  const boxes=entities.filter(e=>boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
-  const fusions=entities.filter(e=>fusionLayers.includes(e.layer||'0')&&!boxLayers.includes(e.layer||'0')&&['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&textOfEntity(e));
+
+  if(!boxLayers.length||!fusionLayers.length||!fusionLayers.some(n=>!boxLayers.includes(n))){
+    return {enabled:false,boxIds:new Set(),fusionIds:new Set(),groups:[]};
+  }
+
+  // Leer entidades aunque sus layers estén apagados.
+  const boxes=entities.filter(e=>
+    boxLayers.includes(e.layer||'0')&&
+    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
+    textOfEntity(e)
+  );
+
+  const fusions=entities.filter(e=>
+    fusionLayers.includes(e.layer||'0')&&
+    !boxLayers.includes(e.layer||'0')&&
+    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
+    textOfEntity(e)
+  );
 
   const maxDist=Math.max(0,Number(document.getElementById('fusionMaxDistance')?.value)||0);
-  const groups=boxes.map(e=>({entity:e,name:textOfEntity(e),fusions:[],_fusEnt:[],point:entityPoints(e).find(validCADPoint)}));
+
+  const groups=boxes.map(e=>({
+    entity:e,
+    name:textOfEntity(e),
+    fusions:[],
+    _fusEnt:[],
+    point:entityPoints(e).find(validCADPoint)
+  }));
+
   const associatedFusions=new Set();
 
   fusions.forEach(fe=>{
-    const fp=entityPoints(fe).find(validCADPoint);if(!fp||!groups.length)return;
-    const rawFull=String(textOfEntity(fe)||'').trim();
-    if(!rawFull) return;
+    const fp=entityPoints(fe).find(validCADPoint);
+    if(!fp||!groups.length)return;
 
-    const pedazos=rawFull.split(/\\P|\\n|\^J|\r?\n/).map(s=>s.trim()).filter(Boolean);
+    const rawFull=String(textOfEntity(fe)||'').trim();
+    if(!rawFull)return;
+
+    const pedazos=rawFull
+      .split(/\\P|\\n|\^J|\r?\n/)
+      .map(s=>s.trim())
+      .filter(Boolean);
+
     let tokens=[];
+
     pedazos.forEach(p=>{
       const u=p.toUpperCase().trim();
-      if(/^F\d+$/i.test(p)) return;
-      if(u==='FUSIONES'||u.startsWith('CAPAS')) return;
-      if(/^TIJH[0-9A-Z]+/i.test(p)) return;
-      const encontrados=[...p.matchAll(/\([^)]+\)\([^)]+\)F?\d*/g)].map(m=>m[0].trim()).filter(Boolean);
+
+      if(/^F\d+$/i.test(u))return;
+      if(u==='FUSIONES'||u.startsWith('CAPAS'))return;
+      if(/^TIJH[0-9A-Z]+/i.test(p))return;
+
+      // Reconocer todos los bloques consecutivos entre paréntesis
+      // y conservar F1, F2, F3, etc., aunque tengan espacios.
+      const encontrados=p.match(
+        /\([^)]+\)(?:\s*\([^)]+\))*(?:\s*F\d+)?/gi
+      )||[];
+
       if(encontrados.length){
-        tokens.push(...encontrados);
-      } else if(p){
+        tokens.push(...encontrados.map(s=>s.trim()));
+      }else if(p){
         tokens.push(p);
       }
     });
-    if(!tokens.length) return;
+
+    if(!tokens.length)return;
 
     let best=null,bestD=Infinity;
-    groups.forEach(g=>{if(!g.point)return;const d=Math.hypot(fp.x-g.point.x,fp.y-g.point.y);if(d<bestD){bestD=d;best=g;}});
+
+    groups.forEach(g=>{
+      if(!g.point)return;
+
+      const d=Math.hypot(fp.x-g.point.x,fp.y-g.point.y);
+
+      if(d<bestD){
+        bestD=d;
+        best=g;
+      }
+    });
+
     if(best&&(maxDist===0||bestD<=maxDist)){
       tokens.forEach((tok,idx)=>{
-        best._fusEnt.push({entity:fe,raw:tok,x:fp.x,y:fp.y-idx*0.5});
+        best._fusEnt.push({
+          entity:fe,
+          raw:tok,
+          x:fp.x,
+          y:fp.y-idx*0.5
+        });
       });
+
       associatedFusions.add(fe);
     }
   });
@@ -1990,27 +2045,15 @@ function buildBoxFusionGroups(){
     g.fusions=g._fusEnt.map(it=>it.raw.trim()).filter(Boolean);
     delete g._fusEnt;
   });
-  return {enabled:true,boxIds:new Set(boxes),fusionIds:associatedFusions,groups};
+
+  return {
+    enabled:true,
+    boxIds:new Set(boxes),
+    fusionIds:associatedFusions,
+    groups
+  };
 }
 
-// <-- CORREGIDO: respaldo por si este pedazo se pega sin el pedazo anterior.
-// Si ya existe formatBoxDescription del pedazo anterior, NO se vuelve a definir.
-if(typeof formatBoxFusions !== 'function'){
-  var formatBoxFusions = function(g){
-    if(!g || !g.fusions || !g.fusions.length) return 'Sin fusiones asociadas';
-    return g.fusions.map(r=> typeof r==='string'? r : String(r||'')).filter(Boolean).join('\n');
-  };
-}
-if(typeof formatBoxDescription !== 'function'){
-  var formatBoxDescription = function(g){
-    return `Capas de fusiones: ${selectedLayerValues('fusionLayer').join(', ')}\n${formatBoxFusions(g)}`;
-  };
-}
-if(typeof formatBoxFusionsHTML !== 'function'){
-  var formatBoxFusionsHTML = function(g){
-    return esc(formatBoxFusions(g)).replaceAll('\n','<br>');
-  };
-}
 
 /* ============================================================
    ETAPA 23 · EXPORTACIÓN KML / KMZ
