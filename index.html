@@ -688,19 +688,14 @@ function entityColor(e){
   ];
 
   const aciHex=(index)=>{
-    const aciHex=(index)=>{
-  const n=Number(index);
-  if(!Number.isInteger(n)||n<1||n>255)return null;
+    const n=Number(index);
+    if(!Number.isInteger(n)||n<1||n>255)return null;
 
-  // Corrección ACI 132: cian
- const aciHex=(index)=>{
-  const n=Number(index);
-  if(!Number.isInteger(n)||n<1||n>255)return null;
+    // Corrección ACI 132: cian
+    if(n===132) return '#00bdbd';
 
-  if(n===132) return '#00bdbd';
-
-  return ACI[n]||null;
-};
+    return ACI[n]||null;
+  };
 
   // Localizar capa original
   let lay=null;
