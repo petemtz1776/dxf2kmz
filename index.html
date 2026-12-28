@@ -2228,6 +2228,12 @@ function buildBoxFusionGroups(){
 
         tokens.push({
           text, height, source:e, box:currentBox,
+          // De que bloque viene y en que renglon de ese bloque.
+          // Esto manda sobre la Y calculada, que se desfasa
+          // porque el parser no trae el interlineado.
+          blockY: start.y,
+          lineIndex: i,
+          multiLine: lines.length > 1,
           point:{
             x: rowX + dir.x * charW * m.index,
             y: rowY + dir.y * charW * m.index
@@ -2246,22 +2252,17 @@ function buildBoxFusionGroups(){
       ? fusionMaxDistance : 30;
 
   function nearestGroup(point){
-    // Caso normal: la tabla va abajo del nombre de la caja.
-    // Gana la caja cuyo nombre este mas pegado por arriba,
-    // no la mas alineada en X. Si no, una caja que este arriba
-    // en el plano se roba la columna derecha de la de abajo.
     let best = null, bestScore = Infinity;
     for(const g of groups){
       const dx = point.x - g.point.x;
-      const dy = g.point.y - point.y; // positivo = abajo de la caja
-      if(dy < 0.5 || dy > 25) continue;
-      if(dx < -1 || dx > 8) continue; // ancho de la tabla
+      const dy = g.point.y - point.y;
+      if(dy < 0.5 || dy > 60) continue;
+      if(dx < -1 || dx > 8) continue;
       const score = dy + Math.abs(dx) * 0.1;
       if(score < bestScore){ bestScore = score; best = g; }
     }
     if(best) return best;
 
-    // Respaldo: tabla arriba o a un lado, logica anterior
     bestScore = Infinity;
     for(const g of groups){
       const dx = point.x - g.point.x;
@@ -2302,21 +2303,57 @@ function buildBoxFusionGroups(){
   }
 
   for(const group of groups){
-    const sorted = group._tokens.slice()
-      .sort((a,b) => b.point.y - a.point.y);
+    // Orden: primero el bloque que empieza mas arriba,
+    // adentro del bloque el orden de sus renglones,
+    // y los textos sueltos por su Y.
+    const sorted = group._tokens.slice().sort((a,b) => {
+      if(a.multiLine && b.multiLine && a.source !== b.source){
+        return b.blockY - a.blockY;
+      }
+      if(a.source === b.source && a.lineIndex !== b.lineIndex){
+        return a.lineIndex - b.lineIndex;
+      }
+      return b.point.y - a.point.y;
+    });
 
     const rows = [];
     for(const t of sorted){
       const tol = t.height * 0.6;
-      let row = rows.find(r => Math.abs(r.y - t.point.y) <= tol);
+      let row = null;
+
+      if(t.multiLine){
+        // Mismo bloque y mismo renglon: mismo renglon de salida.
+        // Otro bloque nunca se mete aqui, aunque la Y se encime.
+        row = rows.find(r =>
+          r.source === t.source && r.lineIndex === t.lineIndex
+        );
+      }else{
+        // Texto suelto: se junta con el renglon de su misma altura,
+        // pero no con renglones de un bloque MTEXT.
+        row = rows.find(r =>
+          !r.multiLine && Math.abs(r.y - t.point.y) <= tol
+        );
+      }
+
       if(!row){
-        row = {y:t.point.y, items:[]};
+        row = {
+          y:t.point.y, items:[],
+          source:t.source, lineIndex:t.lineIndex,
+          multiLine:t.multiLine, blockY:t.blockY
+        };
         rows.push(row);
       }
       row.items.push(t);
     }
 
-    rows.sort((a,b) => b.y - a.y);
+    rows.sort((a,b) => {
+      if(a.multiLine && b.multiLine){
+        if(a.source !== b.source) return b.blockY - a.blockY;
+        return a.lineIndex - b.lineIndex;
+      }
+      return b.y - a.y;
+    });
+
     group.fusions = [];
     for(const row of rows){
       row.items.sort((a,b) => a.point.x - b.point.x);
@@ -2329,7 +2366,6 @@ function buildBoxFusionGroups(){
 
   return {enabled:true, boxIds, fusionIds, groups};
 }
-
 
 
 
