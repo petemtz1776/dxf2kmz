@@ -1964,190 +1964,50 @@ document.getElementById('polyMeasureLayer').addEventListener('change',()=>{const
    ETAPA 22 · CAJAS Y FUSIONES
    ============================================================ */
 
-
-function buildBoxFusionGroups(){
+function diagnosticarTextosFusiones(){
   const boxLayers=selectedLayerValues('boxNameLayer');
   const fusionLayers=selectedLayerValues('fusionLayer');
 
-  if(!boxLayers.length||!fusionLayers.length||
-     !fusionLayers.some(n=>!boxLayers.includes(n))){
-    return {
-      enabled:false,
-      boxIds:new Set(),
-      fusionIds:new Set(),
-      groups:[]
-    };
-  }
+  const resultado=[];
 
-  const boxes=entities.filter(e=>
-    boxLayers.includes(e.layer||'0')&&
-    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
-    textOfEntity(e)
-  );
-
-  const fusionEntities=entities.filter(e=>
-    fusionLayers.includes(e.layer||'0')&&
-    !boxLayers.includes(e.layer||'0')&&
-    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
-    textOfEntity(e)
-  );
-
-  const maxDist=Math.max(
-    0,
-    Number(document.getElementById('fusionMaxDistance')?.value)||0
-  );
-
-  const groups=boxes.map(e=>({
-    entity:e,
-    name:textOfEntity(e),
-    fusions:[],
-    _fusEnt:[],
-    point:entityPoints(e).find(validCADPoint)
-  }));
-
-  const associatedFusions=new Set();
-
-  // Dirección horizontal real del texto.
-  function textBasis(e){
-    const axis=e.xAxisDirection||e.textDirection||e.directionVector;
-
-    if(axis&&Number.isFinite(Number(axis.x))&&
-       Number.isFinite(Number(axis.y))){
-      const length=Math.hypot(Number(axis.x),Number(axis.y));
-
-      if(length>1e-9){
-        return {
-          ux:Number(axis.x)/length,
-          uy:Number(axis.y)/length
-        };
-      }
-    }
-
-    const angle=cadTextRotation(e)*Math.PI/180;
-
-    return {
-      ux:Math.cos(angle),
-      uy:Math.sin(angle)
-    };
-  }
-
-  fusionEntities.forEach(e=>{
-    const point=entityPoints(e).find(validCADPoint);
-    if(!point)return;
-
-    let best=null;
-    let bestD=Infinity;
-
-    groups.forEach(g=>{
-      if(!g.point)return;
-
-      const d=Math.hypot(
-        point.x-g.point.x,
-        point.y-g.point.y
-      );
-
-      if(d<bestD){
-        bestD=d;
-        best=g;
-      }
-    });
-
-    if(!best||(maxDist!==0&&bestD>maxDist))return;
-
+  entities.forEach((e,index)=>{
     const tipo=String(e.type||'').toUpperCase();
-    const raw=e.text||e.string||e.contents||'';
-    const lineas=cadTextToLines(raw);
+    const layer=e.layer||'0';
 
-    if(!lineas.length)return;
+    if(!['TEXT','MTEXT'].includes(tipo))return;
+    if(!boxLayers.includes(layer)&&!fusionLayers.includes(layer))return;
 
-    if(tipo==='MTEXT'){
-      const basis=textBasis(e);
+    const p=entityPoints(e).find(validCADPoint)||null;
 
-      const altura=Math.abs(
-        Number(e.height||e.textHeight||1)
-      )||1;
-
-      const factor=Number(e.lineSpacingFactor);
-      const separacion=altura*(
-        Number.isFinite(factor)&&factor>0
-          ? factor
-          : 1
-      );
-
-      best._fusEnt.push({
-        entity:e,
-        lineas:lineas.map((linea,i)=>({
-          raw:linea,
-          x:point.x-basis.uy*separacion*i,
-          y:point.y+basis.ux*separacion*i
-        }))
-      });
-
-    }else{
-      // TEXT independiente: jamás dividirlo artificialmente.
-      best._fusEnt.push({
-        entity:e,
-        lineas:[{
-          raw:textOfEntity(e),
-          x:point.x,
-          y:point.y
-        }]
-      });
-    }
-
-    associatedFusions.add(e);
+    resultado.push({
+      index,
+      type:tipo,
+      layer,
+      text:e.text||e.string||e.contents||'',
+      position:e.position||null,
+      startPoint:e.startPoint||null,
+      insert:e.insert||null,
+      location:e.location||null,
+      height:e.height??null,
+      textHeight:e.textHeight??null,
+      lineSpacingFactor:e.lineSpacingFactor??null,
+      rotation:e.rotation??null,
+      textRotation:e.textRotation??null,
+      attachmentPoint:e.attachmentPoint??null,
+      direction:e.direction||null,
+      xAxisDirection:e.xAxisDirection||null,
+      textDirection:e.textDirection||null,
+      directionVector:e.directionVector||null,
+      parsedPoint:p,
+      lines:cadTextToLines(e.text||e.string||e.contents||'')
+    });
   });
 
-  groups.forEach(g=>{
-    const elementos=[];
-    let orden=0;
+  console.log('===== DIAGNOSTICO REAL DE TEXTOS DXF =====');
+  console.log(JSON.stringify(resultado,null,2));
 
-    g._fusEnt.forEach(item=>{
-      item.lineas.forEach(linea=>{
-        elementos.push({
-          raw:linea.raw,
-          x:linea.x,
-          y:linea.y,
-          entity:item.entity,
-          orden:orden++
-        });
-      });
-    });
-
-    // Orden visual: de arriba hacia abajo;
-    // si están a la misma altura, de izquierda a derecha.
-    elementos.sort((a,b)=>{
-      const diferencia=b.y-a.y;
-
-      if(Math.abs(diferencia)>1e-6){
-        return diferencia;
-      }
-
-      const diferenciaX=a.x-b.x;
-
-      if(Math.abs(diferenciaX)>1e-6){
-        return diferenciaX;
-      }
-
-      return a.orden-b.orden;
-    });
-
-    g.fusions=elementos.map(item=>item.raw);
-
-    delete g._fusEnt;
-  });
-
-  return {
-    enabled:true,
-    boxIds:new Set(boxes),
-    fusionIds:associatedFusions,
-    groups
-  };
+  return resultado;
 }
-
-
-
-
 
 
 
