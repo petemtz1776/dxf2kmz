@@ -2015,32 +2015,19 @@ function buildBoxFusionGroups(){
   const fusionLayers = selectedLayerValues('fusionLayer');
 
   if(!boxLayers.length || !fusionLayers.length){
-    return {
-      enabled:false,
-      boxIds:new Set(),
-      fusionIds:new Set(),
-      groups:[]
-    };
+    return {enabled:false, boxIds:new Set(), fusionIds:new Set(), groups:[]};
   }
 
   const allEntities = Array.isArray(entities) ? entities : [];
 
   function getPoint(e){
     if(!e) return null;
-
     const candidates = [
-      e.position,
-      e.startPoint,
-      e.insert,
-      ...(typeof entityPoints === 'function'
-        ? (entityPoints(e)||[])
-        : [])
+      e.position, e.startPoint, e.insert,
+      ...(typeof entityPoints === 'function' ? (entityPoints(e)||[]) : [])
     ];
-
     return candidates.find(p =>
-      p &&
-      Number.isFinite(Number(p.x)) &&
-      Number.isFinite(Number(p.y))
+      p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))
     ) || null;
   }
 
@@ -2050,239 +2037,179 @@ function buildBoxFusionGroups(){
       : String(e?.text || e?.string || e?.contents || '').trim();
   }
 
-  function getLayer(e){
-    return String(e?.layer || '').trim();
-  }
+  function getLayer(e){ return String(e?.layer || '').trim(); }
 
   function getHeight(e){
-    return Math.abs(Number(
-      e?.height || e?.textHeight || e?.style?.height || 0.8
-    )) || 0.8;
-  }
-
-  function distance(a,b){
-    if(!a || !b) return Infinity;
-
-    return Math.hypot(
-      Number(a.x)-Number(b.x),
-      Number(a.y)-Number(b.y)
-    );
+    return Math.abs(Number(e?.height || e?.textHeight || e?.style?.height || 0.8)) || 0.8;
   }
 
   function isTextEntity(e){
     return e && (e.type === 'TEXT' || e.type === 'MTEXT');
   }
 
-  const boxEntities = allEntities.filter(e =>
-    isTextEntity(e) &&
-    boxLayers.includes(getLayer(e)) &&
-    getText(e)
-  );
+  const boxes = allEntities
+    .filter(e => isTextEntity(e) && boxLayers.includes(getLayer(e)) && getText(e))
+    .map(e => ({entity:e, name:getText(e), point:getPoint(e)}))
+    .filter(b => b.point);
 
   const fusionEntities = allEntities.filter(e =>
-    isTextEntity(e) &&
-    fusionLayers.includes(getLayer(e)) &&
-    getText(e)
+    isTextEntity(e) && fusionLayers.includes(getLayer(e)) && getText(e)
   );
 
-  const boxes = boxEntities.map(e=>({
-    entity:e,
-    name:getText(e),
-    point:getPoint(e)
-  })).filter(b=>b.point);
-
-  const boxIds = new Set(boxes.map(b=>b.entity));
+  const boxIds = new Set(boxes.map(b => b.entity));
   const fusionIds = new Set();
 
-  const groups = boxes.map(b=>({
-    entity:b.entity,
-    name:b.name,
-    point:b.point,
-    fusions:[],
-    _records:[]
+  const groups = boxes.map(b => ({
+    entity:b.entity, name:b.name, point:b.point, fusions:[], _tokens:[]
   }));
 
   const maxDistance =
-    typeof fusionMaxDistance === 'number' &&
-    Number.isFinite(fusionMaxDistance)
-      ? fusionMaxDistance
-      : 30;
+    typeof fusionMaxDistance === 'number' && Number.isFinite(fusionMaxDistance)
+      ? fusionMaxDistance : 30;
 
-  function nearestGroup(point){
-    let best=null;
-    let bestDistance=Infinity;
-
+  // La caja tiene que estar arriba y cerca en X, no nomas cerca en radio
+  function nearestGroup(point, height){
+    let best = null, bestScore = Infinity;
     for(const g of groups){
-      const d=distance(point,g.point);
-
-      if(d<bestDistance){
-        bestDistance=d;
-        best=g;
-      }
+      const dx = Number(point.x) - Number(g.point.x);
+      const dy = Number(g.point.y) - Number(point.y); // positivo = fusion abajo de la caja
+      if(dy < -height * 2) continue;
+      if(Math.hypot(dx, dy) > maxDistance + Math.max(0, dy)) continue;
+      const score = Math.abs(dx) * 2 + Math.max(0, dy) * 0.25;
+      if(score < bestScore){ bestScore = score; best = g; }
     }
-
-    return best && bestDistance<=maxDistance
-      ? best
-      : null;
+    return best;
   }
 
   // ============================================================
-  // 1. SEPARAR MTEXT MULTILÍNEA DE LOS SUFIJOS F1, F2, F3...
+  // 1. DESARMAR TODO EN PIEZAS: (XX-XX), (XX-XX)F1,
+  //    (XX-XX)RESERVA, LIBRE. PEGADO O SEPARADO DA IGUAL.
   // ============================================================
-
-  const multilineEntities=[];
-  const standaloneSuffixes=[];
+  const tokens = [];
+  const standaloneSuffixes = [];
 
   for(const e of fusionEntities){
-    const lines=cadTextToLines(getText(e))
-      .map(s=>s.trim())
-      .filter(Boolean);
-
-    if(!lines.length) continue;
-
-    const singleText=lines.join('').replace(/\s+/g,'').toUpperCase();
-
-    if(
-      lines.length===1 &&
-      /^F\d+$/.test(singleText)
-    ){
-      standaloneSuffixes.push({
-        entity:e,
-        suffix:singleText
-      });
-      continue;
-    }
-
-    multilineEntities.push({
-      entity:e,
-      lines
-    });
-  }
-
-  // ============================================================
-  // 2. GENERAR CADA RENGLÓN DE LOS MTEXT MULTILÍNEA
-  // ============================================================
-
-  for(const item of multilineEntities){
-    const e=item.entity;
-    const p=getPoint(e);
-
+    const p = getPoint(e);
     if(!p) continue;
 
-    const group=nearestGroup(p);
-    if(!group) continue;
+    const height = getHeight(e);
+    const step = height * 1.6667;
+    const charW = height * 0.62;
 
-    fusionIds.add(e);
-
-    const height=getHeight(e);
-    const step=height*1.4;
-
-    let direction=e.directionVector || {x:1,y:0};
-
-    let dx=Number(direction.x);
-    let dy=Number(direction.y);
-
-    if(
-      !Number.isFinite(dx) ||
-      !Number.isFinite(dy) ||
-      Math.hypot(dx,dy)<0.000001
-    ){
-      dx=1;
-      dy=0;
+    let direction = e.directionVector || {x:1, y:0};
+    let dx = Number(direction.x), dy = Number(direction.y);
+    if(!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx,dy) < 0.000001){
+      dx = 1; dy = 0;
     }
+    const len = Math.hypot(dx,dy); dx /= len; dy /= len;
+    const nx = dy, ny = -dx; // hacia abajo
 
-    const length=Math.hypot(dx,dy);
-    dx/=length;
-    dy/=length;
+    const lines = cadTextToLines(getText(e));
 
-    // Vector perpendicular hacia abajo.
-    const nx=dy;
-    const ny=-dx;
+    lines.forEach((rawLine, i) => {
+      const line = String(rawLine || '');
+      if(!line.trim()) return;
 
-    item.lines.forEach((line,i)=>{
-      const rowPoint={
-        x:Number(p.x)+(nx*step*i),
-        y:Number(p.y)+(ny*step*i)
-      };
+      const rowX = Number(p.x) + nx * step * i;
+      const rowY = Number(p.y) + ny * step * i;
 
-      group._records.push({
-        text:line,
-        point:rowPoint,
-        height:height,
-        source:e
-      });
-    });
-  }
-
-  // ============================================================
-  // 3. PEGAR F1, F2, F3, F4... AL RENGLÓN CORRESPONDIENTE
-  // ============================================================
-
-  for(const item of standaloneSuffixes){
-    const e=item.entity;
-    const p=getPoint(e);
-
-    if(!p) continue;
-
-    const group=nearestGroup(p);
-    if(!group) continue;
-
-    let bestRecord=null;
-    let bestVerticalDistance=Infinity;
-
-    for(const record of group._records){
-      const verticalDistance=Math.abs(
-        Number(p.y)-Number(record.point.y)
-      );
-
-      const tolerance=Math.max(
-        0.15,
-        Math.min(record.height*0.35,0.28)
-      );
-
-      if(verticalDistance>tolerance) continue;
-
-      // El sufijo debe estar a la derecha del renglón.
-      if(Number(p.x)<=Number(record.point.x)) continue;
-
-      if(verticalDistance<bestVerticalDistance){
-        bestVerticalDistance=verticalDistance;
-        bestRecord=record;
+      // F1 / RESERVA sueltos en su propio texto: sufijo, no pieza
+      const solo = line.replace(/\s+/g,'').toUpperCase();
+      if(lines.length === 1 && /^(F\d+|RESERVA)$/.test(solo)){
+        standaloneSuffixes.push({
+          entity:e, suffix:solo, height,
+          point:{x:rowX, y:rowY}
+        });
+        return;
       }
-    }
 
-    if(bestRecord){
-      bestRecord.text += item.suffix;
-      fusionIds.add(e);
+      const re = /\([^)]*\)\s*(?:F\d+|RESERVA|LIBRE)?|\bLIBRE\b|\bRESERVA\b/gi;
+      let m;
+      while((m = re.exec(line)) !== null){
+        const text = m[0].replace(/\s+/g,'').toUpperCase();
+        if(!text) continue;
+
+        // RESERVA sola dentro de un texto mas grande: sufijo de la anterior
+        if(text === 'RESERVA' && tokens.length &&
+           tokens[tokens.length-1].source === e){
+          tokens[tokens.length-1].text += text;
+          continue;
+        }
+
+        tokens.push({
+          text,
+          height,
+          source:e,
+          point:{
+            x: rowX + dx * charW * m.index,
+            y: rowY + dy * charW * m.index
+          }
+        });
+      }
+    });
+  }
+
+  // ============================================================
+  // 2. PEGAR F1 / RESERVA SUELTOS A LA PIEZA DE SU IZQUIERDA,
+  //    AUNQUE NO ESTEN PAREJITOS EN Y
+  // ============================================================
+  for(const s of standaloneSuffixes){
+    let best = null, bestScore = Infinity;
+    for(const t of tokens){
+      const dyAbs = Math.abs(s.point.y - t.point.y);
+      const tol = Math.max(t.height, s.height) * 0.85;
+      if(dyAbs > tol) continue;
+      if(s.point.x <= t.point.x) continue;
+      if(/(F\d+|RESERVA|LIBRE)$/.test(t.text) && t.text.includes(')')) continue;
+      const score = dyAbs * 3 + (s.point.x - t.point.x) * 0.1;
+      if(score < bestScore){ bestScore = score; best = t; }
+    }
+    if(best){
+      best.text += s.suffix;
+      fusionIds.add(s.entity);
     }
   }
 
   // ============================================================
-  // 4. ORDENAR LOS RENGLONES DE ARRIBA HACIA ABAJO
+  // 3. CADA PIEZA A SU CAJA
   // ============================================================
+  for(const t of tokens){
+    const group = nearestGroup(t.point, t.height);
+    if(!group) continue;
+    group._tokens.push(t);
+    fusionIds.add(t.source);
+  }
 
+  // ============================================================
+  // 4. AGRUPAR POR RENGLON CON TOLERANCIA Y ORDENAR
+  //    ARRIBA-ABAJO, IZQUIERDA-DERECHA
+  // ============================================================
   for(const group of groups){
-    group._records.sort((a,b)=>{
-      const dy=Number(b.point.y)-Number(a.point.y);
+    const sorted = group._tokens.slice()
+      .sort((a,b) => b.point.y - a.point.y);
 
-      if(Math.abs(dy)>0.0001){
-        return dy;
+    const rows = [];
+    for(const t of sorted){
+      const tol = t.height * 0.6;
+      let row = rows.find(r => Math.abs(r.y - t.point.y) <= tol);
+      if(!row){
+        row = {y:t.point.y, items:[]};
+        rows.push(row);
       }
+      row.items.push(t);
+    }
 
-      return Number(a.point.x)-Number(b.point.x);
-    });
+    rows.sort((a,b) => b.y - a.y);
+    group.fusions = [];
+    for(const row of rows){
+      row.items.sort((a,b) => a.point.x - b.point.x);
+      for(const t of row.items) group.fusions.push(t.text);
+    }
 
-    group.fusions=group._records.map(r=>r.text);
-
-    delete group._records;
+    delete group._tokens;
   }
 
-  return {
-    enabled:true,
-    boxIds,
-    fusionIds,
-    groups
-  };
+  return {enabled:true, boxIds, fusionIds, groups};
 }
 
 
