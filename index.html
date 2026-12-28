@@ -2011,12 +2011,10 @@ function diagnosticarTextosFusiones(){
 
 
 function buildBoxFusionGroups(){
-
   const boxLayers = selectedLayerValues('boxNameLayer');
   const fusionLayers = selectedLayerValues('fusionLayer');
 
-  if(!boxLayers.length || !fusionLayers.length ||
-     !fusionLayers.some(n => !boxLayers.includes(n))){
+  if(!boxLayers.length || !fusionLayers.length){
     return {
       enabled:false,
       boxIds:new Set(),
@@ -2025,297 +2023,262 @@ function buildBoxFusionGroups(){
     };
   }
 
-  // ------------------------------------------------------------
-  // UTILIDADES DE POSICIONAMIENTO
-  // ------------------------------------------------------------
+  const allEntities = Array.isArray(entities) ? entities : [];
 
-  function getPoint(e){
-
+  const getPoint = (e)=>{
     if(!e) return null;
 
     const candidates = [
       e.position,
       e.startPoint,
       e.insert,
-      ...(typeof entityPoints === 'function'
-        ? entityPoints(e) || []
-        : [])
+      ...(typeof entityPoints === 'function' ? (entityPoints(e)||[]) : [])
     ];
 
     return candidates.find(p =>
-      p &&
-      Number.isFinite(Number(p.x)) &&
+      p && Number.isFinite(Number(p.x)) &&
       Number.isFinite(Number(p.y))
     ) || null;
-  }
+  };
 
-  function getLayer(e){
-    return String(e.layer || '0').trim().toUpperCase();
-  }
+  const distance = (a,b)=>{
+    if(!a || !b) return Infinity;
+    return Math.hypot(
+      Number(a.x)-Number(b.x),
+      Number(a.y)-Number(b.y)
+    );
+  };
 
-  function getType(e){
-    return String(e.type || '').trim().toUpperCase();
-  }
+  const getLayer = e => String(e?.layer || '').trim();
 
-  function isValidText(e){
-    return ['TEXT','MTEXT'].includes(getType(e)) &&
-      textOfEntity(e).trim() !== '';
-  }
+  const getText = e =>
+    typeof textOfEntity === 'function'
+      ? textOfEntity(e).trim()
+      : String(e?.text || e?.string || e?.contents || '').trim();
 
-  // ------------------------------------------------------------
-  // CONFIGURACIÓN
-  // ------------------------------------------------------------
+  const getHeight = e =>
+    Math.abs(Number(e?.height || e?.textHeight || e?.style?.height || 0.8)) || 0.8;
 
-  const maxDist = Math.max(
-    0,
-    Number(document.getElementById('fusionMaxDistance')?.value) || 0
+  const isTextEntity = e =>
+    e && (e.type === 'TEXT' || e.type === 'MTEXT');
+
+  const boxEntities = allEntities.filter(e =>
+    isTextEntity(e) &&
+    boxLayers.includes(getLayer(e)) &&
+    getText(e)
   );
 
-  const groups = entities
-    .filter(e =>
-      boxLayers.some(l =>
-        String(l).trim().toUpperCase() === getLayer(e)
-      ) &&
-      isValidText(e)
-    )
-    .map(e => ({
-      entity:e,
-      name:textOfEntity(e),
-      fusions:[],
-      point:getPoint(e)
-    }));
+  const fusionEntities = allEntities.filter(e =>
+    isTextEntity(e) &&
+    fusionLayers.includes(getLayer(e)) &&
+    getText(e)
+  );
 
-  const boxIds = new Set(groups.map(g => g.entity));
+  const continuityEntities = allEntities.filter(e =>
+    isTextEntity(e) &&
+    getLayer(e).toUpperCase() === 'FS DE CONTINUIDAD' &&
+    /^F1$/i.test(getText(e).replace(/\s+/g,''))
+  );
+
+  const boxes = boxEntities.map(e=>({
+    entity:e,
+    name:getText(e),
+    point:getPoint(e)
+  })).filter(b=>b.point);
+
+  const boxIds = new Set(boxes.map(b=>b.entity));
   const fusionIds = new Set();
 
-  if(!groups.length){
-    return {
-      enabled:true,
-      boxIds,
-      fusionIds,
-      groups
-    };
-  }
+  const groups = boxes.map(b=>({
+    entity:b.entity,
+    name:b.name,
+    point:b.point,
+    fusions:[],
+    _records:[]
+  }));
 
-  // ------------------------------------------------------------
-  // BUSCAR LA CAJA MÁS CERCANA
-  // ------------------------------------------------------------
+  const nearestGroup = point=>{
+    let best=null;
+    let bestDistance=Infinity;
 
-  function nearestBox(point){
-
-    if(!point) return null;
-
-    let best = null;
-    let bestDistance = Infinity;
-
-    groups.forEach(g => {
-
-      if(!g.point) return;
-
-      const distance = Math.hypot(
-        Number(point.x) - Number(g.point.x),
-        Number(point.y) - Number(g.point.y)
-      );
-
-      if(distance < bestDistance){
-        bestDistance = distance;
-        best = g;
+    for(const g of groups){
+      const d=distance(point,g.point);
+      if(d<bestDistance){
+        bestDistance=d;
+        best=g;
       }
-    });
-
-    if(!best) return null;
-
-    if(maxDist > 0 && bestDistance > maxDist){
-      return null;
     }
 
-    return best;
-  }
+    const maxDistance =
+      typeof fusionMaxDistance === 'number' &&
+      Number.isFinite(fusionMaxDistance)
+        ? fusionMaxDistance
+        : 30;
+
+    return best && bestDistance<=maxDistance ? best : null;
+  };
 
   // ------------------------------------------------------------
-  // RECOPILAR ENTIDADES DE FUSIONES
+  // 1. Obtener el paso vertical real entre renglones MTEXT.
   // ------------------------------------------------------------
-
-  const fusionEntities = new Set();
-
-  entities.forEach(e => {
-
-    if(!isValidText(e)) return;
-
-    const layer = getLayer(e);
-    const type = getType(e);
-    const content = textOfEntity(e).trim();
-
-    // MTEXT y textos de las capas seleccionadas.
-    const selectedLayer = fusionLayers.some(l =>
-      String(l).trim().toUpperCase() === layer
-    );
-
-    if(selectedLayer && !boxIds.has(e)){
-      fusionEntities.add(e);
-    }
-
-    // F1 y F2 independientes de la capa Fs DE CONTINUIDAD.
-    if(
-      type === 'TEXT' &&
-      layer === 'FS DE CONTINUIDAD' &&
-      /^F[12]$/i.test(content)
-    ){
-      fusionEntities.add(e);
-    }
+  const singleLineMTexts = fusionEntities.filter(e=>{
+    if(e.type!=='MTEXT') return false;
+    const lines=cadTextToLines(getText(e))
+      .map(s=>s.trim())
+      .filter(Boolean);
+    return lines.length===1;
   });
 
+  const inferLineStep = e=>{
+    const p=getPoint(e);
+    if(!p) return getHeight(e)*1.4;
+
+    const h=getHeight(e);
+    const candidates=[];
+
+    for(const other of singleLineMTexts){
+      if(other===e) continue;
+      if(getLayer(other)!==getLayer(e)) continue;
+
+      const op=getPoint(other);
+      if(!op) continue;
+
+      const oh=getHeight(other);
+      if(Math.abs(oh-h)>Math.max(0.05,h*0.25)) continue;
+
+      const dx=Math.abs(Number(op.x)-Number(p.x));
+      const dy=Math.abs(Number(op.y)-Number(p.y));
+
+      // Para renglones de texto horizontal, usar separación vertical.
+      if(dx>Math.max(h*2,2)) continue;
+      if(dy<h*0.5) continue;
+
+      candidates.push(dy);
+    }
+
+    candidates.sort((a,b)=>a-b);
+
+    return candidates.length
+      ? candidates[0]
+      : h*1.4;
+  };
+
   // ------------------------------------------------------------
-  // CONVERTIR ENTIDADES EN ELEMENTOS ORDENABLES
+  // 2. Crear registros de cada renglón de FUSIONES.
+  //    Un MTEXT de varios renglones se conserva completo por línea.
   // ------------------------------------------------------------
+  for(const e of fusionEntities){
+    const p=getPoint(e);
+    if(!p) continue;
 
-  const records = [];
+    const group=nearestGroup(p);
+    if(!group) continue;
 
-  fusionEntities.forEach(e => {
+    const lines=cadTextToLines(getText(e))
+      .map(s=>s.trim())
+      .filter(Boolean);
 
-    const type = getType(e);
+    if(!lines.length) continue;
 
-    // ==========================================================
-    // MTEXT: CADA RENGLÓN CONSERVA SU TEXTO ORIGINAL.
-    // La posición de cada renglón se calcula desde position,
-    // directionVector y height reales del DXF.
-    // ==========================================================
+    fusionIds.add(e);
 
-    if(type === 'MTEXT'){
+    const step=inferLineStep(e);
+    const direction=e.directionVector || {x:1,y:0};
 
-      const position = getPoint(e);
+    let dx=Number(direction.x);
+    let dy=Number(direction.y);
 
-      if(!position) return;
+    if(!Number.isFinite(dx) || !Number.isFinite(dy) ||
+       Math.hypot(dx,dy)<0.000001){
+      dx=1;
+      dy=0;
+    }
 
-      const height = Math.abs(Number(e.height)) || 1;
+    const length=Math.hypot(dx,dy);
+    dx/=length;
+    dy/=length;
 
-      const direction = e.directionVector || {
-        x:1,
-        y:0
+    // Normal hacia abajo para texto horizontal.
+    const nx=dy;
+    const ny=-dx;
+
+    lines.forEach((line,i)=>{
+      const rowPoint={
+        x:Number(p.x)+(nx*step*i),
+        y:Number(p.y)+(ny*step*i)
       };
 
-      let dx = Number(direction.x);
-      let dy = Number(direction.y);
-
-      if(!Number.isFinite(dx) || !Number.isFinite(dy)){
-        dx = 1;
-        dy = 0;
-      }
-
-      const magnitude = Math.hypot(dx,dy) || 1;
-
-      dx /= magnitude;
-      dy /= magnitude;
-
-      // Dirección perpendicular hacia abajo.
-      const downX = dy;
-      const downY = -dx;
-
-      // El DXF puede proporcionar el factor de separación.
-      // Si no está disponible, se utiliza el valor estándar 1.
-      const spacingFactor =
-        Number(e.lineSpacingFactor) > 0
-          ? Number(e.lineSpacingFactor)
-          : 1;
-
-      const lineStep = height * spacingFactor;
-
-      const lines = cadTextToLines(
-        e.text || e.string || e.contents || ''
-      );
-
-      lines.forEach((line,index) => {
-
-        if(!String(line).trim()) return;
-
-        const linePoint = {
-          x:Number(position.x) + downX * lineStep * index,
-          y:Number(position.y) + downY * lineStep * index
-        };
-
-        const group = nearestBox(linePoint);
-
-        if(!group) return;
-
-        group.fusions.push({
-          text:String(line),
-          x:linePoint.x,
-          y:linePoint.y,
-          height,
-          entity:e
-        });
-
-        fusionIds.add(e);
+      group._records.push({
+        text:line,
+        point:rowPoint,
+        height:getHeight(e),
+        source:e,
+        order:i
       });
-
-      return;
-    }
-
-    // ==========================================================
-    // TEXT: F1 / F2 Y OTROS TEXTOS SELECCIONADOS.
-    // Se utiliza startPoint real del DXF.
-    // ==========================================================
-
-    if(type === 'TEXT'){
-
-      const point = getPoint(e);
-
-      if(!point) return;
-
-      const content = textOfEntity(e);
-
-      if(!content) return;
-
-      const group = nearestBox(point);
-
-      if(!group) return;
-
-      group.fusions.push({
-        text:content,
-        x:Number(point.x),
-        y:Number(point.y),
-        height:Number(e.textHeight) || 1,
-        entity:e
-      });
-
-      fusionIds.add(e);
-    }
-
-  });
+    });
+  }
 
   // ------------------------------------------------------------
-  // ORDEN VISUAL: ARRIBA → ABAJO / IZQUIERDA → DERECHA
+  // 3. Incorporar F1 independientes al renglón correspondiente.
+  //    No se agregan como registros independientes.
   // ------------------------------------------------------------
+  for(const f1 of continuityEntities){
+    const p=getPoint(f1);
+    if(!p) continue;
 
-  groups.forEach(g => {
+    const group=nearestGroup(p);
+    if(!group) continue;
 
-    g.fusions.sort((a,b) => {
+    let bestRecord=null;
+    let bestDistance=Infinity;
 
-      const tolerance = Math.max(
-        0.02,
-        Math.min(
-          0.25,
-          Math.max(a.height || 0, b.height || 0) * 0.25
-        )
+    for(const record of group._records){
+      const verticalDistance=Math.abs(
+        Number(record.point.y)-Number(p.y)
       );
 
-      const difference = b.y - a.y;
+      const tolerance=Math.max(
+        0.12,
+        Math.min(record.height*0.25,0.20)
+      );
 
-      // Si están en renglones distintos, primero el superior.
-      if(Math.abs(difference) > tolerance){
-        return difference;
+      // Debe coincidir con la misma altura del renglón.
+      if(verticalDistance>tolerance) continue;
+
+      // El F1 independiente debe estar a la derecha del renglón.
+      if(Number(p.x)<=Number(record.point.x)) continue;
+
+      const d=verticalDistance;
+
+      if(d<bestDistance){
+        bestDistance=d;
+        bestRecord=record;
       }
+    }
 
-      // Si están aproximadamente en el mismo renglón,
-      // primero el elemento situado más a la izquierda.
-      return a.x - b.x;
+    if(bestRecord){
+      bestRecord.text += 'F1';
+      fusionIds.add(f1);
+    }
+  }
+
+  // ------------------------------------------------------------
+  // 4. Ordenar de arriba hacia abajo y, en la misma altura,
+  //    de izquierda a derecha.
+  // ------------------------------------------------------------
+  for(const group of groups){
+    group._records.sort((a,b)=>{
+      const dy=Number(b.point.y)-Number(a.point.y);
+
+      if(Math.abs(dy)>0.0001) return dy;
+
+      return Number(a.point.x)-Number(b.point.x);
     });
 
-    // Mantener el formato que utilizan las tablas,
-    // el mapa, las descripciones y el KML.
-    g.fusions = g.fusions.map(item => item.text);
+    group.fusions=group._records.map(r=>r.text);
 
-  });
+    delete group._records;
+  }
 
   return {
     enabled:true,
