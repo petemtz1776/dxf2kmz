@@ -2009,13 +2009,14 @@ function diagnosticarTextosFusiones(){
   return resultado;
 }
 
+
 function buildBoxFusionGroups(){
 
-  const boxLayers=selectedLayerValues('boxNameLayer');
-  const fusionLayers=selectedLayerValues('fusionLayer');
+  const boxLayers = selectedLayerValues('boxNameLayer');
+  const fusionLayers = selectedLayerValues('fusionLayer');
 
-  if(!boxLayers.length||!fusionLayers.length||
-     !fusionLayers.some(n=>!boxLayers.includes(n))){
+  if(!boxLayers.length || !fusionLayers.length ||
+     !fusionLayers.some(n => !boxLayers.includes(n))){
     return {
       enabled:false,
       boxIds:new Set(),
@@ -2024,91 +2025,309 @@ function buildBoxFusionGroups(){
     };
   }
 
-  const boxes=entities.filter(e=>
-    boxLayers.includes(e.layer||'0')&&
-    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
-    textOfEntity(e)
-  );
+  // ------------------------------------------------------------
+  // UTILIDADES DE POSICIONAMIENTO
+  // ------------------------------------------------------------
 
-  const fusionEntities=entities.filter(e=>
-    fusionLayers.includes(e.layer||'0')&&
-    !boxLayers.includes(e.layer||'0')&&
-    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
-    textOfEntity(e)
-  );
+  function getPoint(e){
 
-  const maxDist=Math.max(
+    if(!e) return null;
+
+    const candidates = [
+      e.position,
+      e.startPoint,
+      e.insert,
+      ...(typeof entityPoints === 'function'
+        ? entityPoints(e) || []
+        : [])
+    ];
+
+    return candidates.find(p =>
+      p &&
+      Number.isFinite(Number(p.x)) &&
+      Number.isFinite(Number(p.y))
+    ) || null;
+  }
+
+  function getLayer(e){
+    return String(e.layer || '0').trim().toUpperCase();
+  }
+
+  function getType(e){
+    return String(e.type || '').trim().toUpperCase();
+  }
+
+  function isValidText(e){
+    return ['TEXT','MTEXT'].includes(getType(e)) &&
+      textOfEntity(e).trim() !== '';
+  }
+
+  // ------------------------------------------------------------
+  // CONFIGURACIÓN
+  // ------------------------------------------------------------
+
+  const maxDist = Math.max(
     0,
-    Number(document.getElementById('fusionMaxDistance')?.value)||0
+    Number(document.getElementById('fusionMaxDistance')?.value) || 0
   );
 
-  const groups=boxes.map(e=>({
-    entity:e,
-    name:textOfEntity(e),
-    fusions:[],
-    point:entityPoints(e).find(validCADPoint)
-  }));
+  const groups = entities
+    .filter(e =>
+      boxLayers.some(l =>
+        String(l).trim().toUpperCase() === getLayer(e)
+      ) &&
+      isValidText(e)
+    )
+    .map(e => ({
+      entity:e,
+      name:textOfEntity(e),
+      fusions:[],
+      point:getPoint(e)
+    }));
 
-  const associatedFusions=new Set();
+  const boxIds = new Set(groups.map(g => g.entity));
+  const fusionIds = new Set();
 
-  fusionEntities.forEach(e=>{
-    const point=entityPoints(e).find(validCADPoint);
-    if(!point)return;
+  if(!groups.length){
+    return {
+      enabled:true,
+      boxIds,
+      fusionIds,
+      groups
+    };
+  }
 
-    let best=null;
-    let bestD=Infinity;
+  // ------------------------------------------------------------
+  // BUSCAR LA CAJA MÁS CERCANA
+  // ------------------------------------------------------------
 
-    groups.forEach(g=>{
-      if(!g.point)return;
+  function nearestBox(point){
 
-      const d=Math.hypot(
-        point.x-g.point.x,
-        point.y-g.point.y
+    if(!point) return null;
+
+    let best = null;
+    let bestDistance = Infinity;
+
+    groups.forEach(g => {
+
+      if(!g.point) return;
+
+      const distance = Math.hypot(
+        Number(point.x) - Number(g.point.x),
+        Number(point.y) - Number(g.point.y)
       );
 
-      if(d<bestD){
-        bestD=d;
-        best=g;
+      if(distance < bestDistance){
+        bestDistance = distance;
+        best = g;
       }
     });
 
-    if(!best||(maxDist!==0&&bestD>maxDist))return;
+    if(!best) return null;
 
-    const lineas=cadTextToLines(
-      e.text||e.string||e.contents||''
+    if(maxDist > 0 && bestDistance > maxDist){
+      return null;
+    }
+
+    return best;
+  }
+
+  // ------------------------------------------------------------
+  // RECOPILAR ENTIDADES DE FUSIONES
+  // ------------------------------------------------------------
+
+  const fusionEntities = new Set();
+
+  entities.forEach(e => {
+
+    if(!isValidText(e)) return;
+
+    const layer = getLayer(e);
+    const type = getType(e);
+    const content = textOfEntity(e).trim();
+
+    // MTEXT y textos de las capas seleccionadas.
+    const selectedLayer = fusionLayers.some(l =>
+      String(l).trim().toUpperCase() === layer
     );
 
-    if(!lineas.length)return;
+    if(selectedLayer && !boxIds.has(e)){
+      fusionEntities.add(e);
+    }
 
-    lineas.forEach(linea=>{
-      best.fusions.push({
-        text:linea,
-        x:point.x,
-        y:point.y,
-        entity:e
-      });
-    });
-
-    associatedFusions.add(e);
+    // F1 y F2 independientes de la capa Fs DE CONTINUIDAD.
+    if(
+      type === 'TEXT' &&
+      layer === 'FS DE CONTINUIDAD' &&
+      /^F[12]$/i.test(content)
+    ){
+      fusionEntities.add(e);
+    }
   });
 
-  groups.forEach(g=>{
-    g.fusions.sort((a,b)=>{
-      if(Math.abs(a.y-b.y)>1e-6)return b.y-a.y;
-      return a.x-b.x;
+  // ------------------------------------------------------------
+  // CONVERTIR ENTIDADES EN ELEMENTOS ORDENABLES
+  // ------------------------------------------------------------
+
+  const records = [];
+
+  fusionEntities.forEach(e => {
+
+    const type = getType(e);
+
+    // ==========================================================
+    // MTEXT: CADA RENGLÓN CONSERVA SU TEXTO ORIGINAL.
+    // La posición de cada renglón se calcula desde position,
+    // directionVector y height reales del DXF.
+    // ==========================================================
+
+    if(type === 'MTEXT'){
+
+      const position = getPoint(e);
+
+      if(!position) return;
+
+      const height = Math.abs(Number(e.height)) || 1;
+
+      const direction = e.directionVector || {
+        x:1,
+        y:0
+      };
+
+      let dx = Number(direction.x);
+      let dy = Number(direction.y);
+
+      if(!Number.isFinite(dx) || !Number.isFinite(dy)){
+        dx = 1;
+        dy = 0;
+      }
+
+      const magnitude = Math.hypot(dx,dy) || 1;
+
+      dx /= magnitude;
+      dy /= magnitude;
+
+      // Dirección perpendicular hacia abajo.
+      const downX = dy;
+      const downY = -dx;
+
+      // El DXF puede proporcionar el factor de separación.
+      // Si no está disponible, se utiliza el valor estándar 1.
+      const spacingFactor =
+        Number(e.lineSpacingFactor) > 0
+          ? Number(e.lineSpacingFactor)
+          : 1;
+
+      const lineStep = height * spacingFactor;
+
+      const lines = cadTextToLines(
+        e.text || e.string || e.contents || ''
+      );
+
+      lines.forEach((line,index) => {
+
+        if(!String(line).trim()) return;
+
+        const linePoint = {
+          x:Number(position.x) + downX * lineStep * index,
+          y:Number(position.y) + downY * lineStep * index
+        };
+
+        const group = nearestBox(linePoint);
+
+        if(!group) return;
+
+        group.fusions.push({
+          text:String(line),
+          x:linePoint.x,
+          y:linePoint.y,
+          height,
+          entity:e
+        });
+
+        fusionIds.add(e);
+      });
+
+      return;
+    }
+
+    // ==========================================================
+    // TEXT: F1 / F2 Y OTROS TEXTOS SELECCIONADOS.
+    // Se utiliza startPoint real del DXF.
+    // ==========================================================
+
+    if(type === 'TEXT'){
+
+      const point = getPoint(e);
+
+      if(!point) return;
+
+      const content = textOfEntity(e);
+
+      if(!content) return;
+
+      const group = nearestBox(point);
+
+      if(!group) return;
+
+      group.fusions.push({
+        text:content,
+        x:Number(point.x),
+        y:Number(point.y),
+        height:Number(e.textHeight) || 1,
+        entity:e
+      });
+
+      fusionIds.add(e);
+    }
+
+  });
+
+  // ------------------------------------------------------------
+  // ORDEN VISUAL: ARRIBA → ABAJO / IZQUIERDA → DERECHA
+  // ------------------------------------------------------------
+
+  groups.forEach(g => {
+
+    g.fusions.sort((a,b) => {
+
+      const tolerance = Math.max(
+        0.02,
+        Math.min(
+          0.25,
+          Math.max(a.height || 0, b.height || 0) * 0.25
+        )
+      );
+
+      const difference = b.y - a.y;
+
+      // Si están en renglones distintos, primero el superior.
+      if(Math.abs(difference) > tolerance){
+        return difference;
+      }
+
+      // Si están aproximadamente en el mismo renglón,
+      // primero el elemento situado más a la izquierda.
+      return a.x - b.x;
     });
 
-    g.fusions=g.fusions.map(item=>item.text);
+    // Mantener el formato que utilizan las tablas,
+    // el mapa, las descripciones y el KML.
+    g.fusions = g.fusions.map(item => item.text);
+
   });
 
   return {
     enabled:true,
-    boxIds:new Set(boxes),
-    fusionIds:associatedFusions,
+    boxIds,
+    fusionIds,
     groups
   };
 }
 
+
+
+  
 function diagnosticarCapasFusiones(){
 
   const boxLayers=selectedLayerValues('boxNameLayer');
