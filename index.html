@@ -1073,7 +1073,7 @@ function formatBoxDescription(g){
 
 function drawCAD(){
   layerCAD.clearLayers();if(!entities.length)return;
-  const boxFusion = );
+  const boxFusion = buildBoxFusionGroups();
   const mode=document.getElementById('mode').value;
   if(mode==='local'&&(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4)){
     status('anchorStatus','Faltan los 4 puntos CAD y sus 4 ubicaciones en el mapa.','small');
@@ -1403,7 +1403,12 @@ function drawCADPreview(){
   cadCtx.clearRect(0,0,width,height);
   cadCtx.fillStyle='#07101b';cadCtx.fillRect(0,0,width,height);
   if(!extent)return;
-  const boxFusion=),tr=cadTransform(),xy=p=>[tr.ox+(p.x-extent.minX)*tr.scale,tr.oy+(extent.maxY-p.y)*tr.scale];
+ const boxFusion=buildBoxFusionGroups(),
+      tr=cadTransform(),
+      xy=p=>[
+        tr.ox+(p.x-extent.minX)*tr.scale,
+        tr.oy+(extent.maxY-p.y)*tr.scale
+      ];
 
   // <-- CORREGIDO: capas de caja / fusion para ocultar SIEMPRE en el preview,
   // aunque boxFusion.enabled sea false
@@ -1771,10 +1776,18 @@ function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'')
 // Si la dejas viva y alguien la llama, te va a dar otro resultado diferente al mapa y al KML.
 // Por eso ahora solo delega a la buena, para que NUNCA haya 2 resultados distintos.
 function buildFusionTables(){
-  const r = );
-  return (r.groups||[]).map(g=>({ nombre: g.name, x: g.point?.x||0, y: g.point?.y||0, items: (g.fusions||[]).map(f=>({ izquierda: f, derecha: '' })) }));
-}
+  const r = buildBoxFusionGroups();
 
+  return (r.groups||[]).map(g=>({
+    nombre: g.name,
+    x: g.point?.x||0,
+    y: g.point?.y||0,
+    items: (g.fusions||[]).map(f=>({
+      izquierda: f,
+      derecha: ''
+    }))
+  }));
+}
 /* ============================================================
    ETAPA 20 · METRAJE (DISTANCIAS)
    ============================================================ */
