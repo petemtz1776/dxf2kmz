@@ -1073,7 +1073,7 @@ function formatBoxDescription(g){
 
 function drawCAD(){
   layerCAD.clearLayers();if(!entities.length)return;
-  const boxFusion = );
+  const boxFusion = buildBoxFusionGroups();
   const mode=document.getElementById('mode').value;
   if(mode==='local'&&(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4)){
     status('anchorStatus','Faltan los 4 puntos CAD y sus 4 ubicaciones en el mapa.','small');
@@ -1964,6 +1964,7 @@ document.getElementById('polyMeasureLayer').addEventListener('change',()=>{const
    ETAPA 22 · CAJAS Y FUSIONES
    ============================================================ */
 
+
 function buildBoxFusionGroups(){
   const boxLayers=selectedLayerValues('boxNameLayer');
   const fusionLayers=selectedLayerValues('fusionLayer');
@@ -2006,6 +2007,30 @@ function buildBoxFusionGroups(){
 
   const associatedFusions=new Set();
 
+  // Dirección horizontal real del texto.
+  function textBasis(e){
+    const axis=e.xAxisDirection||e.textDirection||e.directionVector;
+
+    if(axis&&Number.isFinite(Number(axis.x))&&
+       Number.isFinite(Number(axis.y))){
+      const length=Math.hypot(Number(axis.x),Number(axis.y));
+
+      if(length>1e-9){
+        return {
+          ux:Number(axis.x)/length,
+          uy:Number(axis.y)/length
+        };
+      }
+    }
+
+    const angle=cadTextRotation(e)*Math.PI/180;
+
+    return {
+      ux:Math.cos(angle),
+      uy:Math.sin(angle)
+    };
+  }
+
   fusionEntities.forEach(e=>{
     const point=entityPoints(e).find(validCADPoint);
     if(!point)return;
@@ -2027,53 +2052,55 @@ function buildBoxFusionGroups(){
       }
     });
 
-    if(best&&(maxDist===0||bestD<=maxDist)){
-      const tipo=String(e.type||'').toUpperCase();
+    if(!best||(maxDist!==0&&bestD>maxDist))return;
 
-      if(tipo==='MTEXT'){
-        console.log('DIAGNOSTICO MTEXT:',e);
-      }
+    const tipo=String(e.type||'').toUpperCase();
+    const raw=e.text||e.string||e.contents||'';
+    const lineas=cadTextToLines(raw);
 
-      if(tipo==='TEXT'){
-        console.log('DIAGNOSTICO TEXT:',e);
-      }
+    if(!lineas.length)return;
 
-      const lineas=cadTextToLines(
-        e.text||e.string||e.contents||''
-      );
+    if(tipo==='MTEXT'){
+      const basis=textBasis(e);
 
       const altura=Math.abs(
         Number(e.height||e.textHeight||1)
       )||1;
 
+      const factor=Number(e.lineSpacingFactor);
       const separacion=altura*(
-        Number(e.lineSpacingFactor)||1.2
+        Number.isFinite(factor)&&factor>0
+          ? factor
+          : 1
       );
 
       best._fusEnt.push({
         entity:e,
-        raw:textOfEntity(e),
-        x:point.x,
-        y:point.y,
-        lineas:tipo==='MTEXT'&&lineas.length
-          ? lineas.map((linea,i)=>({
-              raw:linea,
-              x:point.x,
-              y:point.y-i*separacion
-            }))
-          : [{
-              raw:textOfEntity(e),
-              x:point.x,
-              y:point.y
-            }]
+        lineas:lineas.map((linea,i)=>({
+          raw:linea,
+          x:point.x-basis.uy*separacion*i,
+          y:point.y+basis.ux*separacion*i
+        }))
       });
 
-      associatedFusions.add(e);
+    }else{
+      // TEXT independiente: jamás dividirlo artificialmente.
+      best._fusEnt.push({
+        entity:e,
+        lineas:[{
+          raw:textOfEntity(e),
+          x:point.x,
+          y:point.y
+        }]
+      });
     }
+
+    associatedFusions.add(e);
   });
 
   groups.forEach(g=>{
     const elementos=[];
+    let orden=0;
 
     g._fusEnt.forEach(item=>{
       item.lineas.forEach(linea=>{
@@ -2081,17 +2108,28 @@ function buildBoxFusionGroups(){
           raw:linea.raw,
           x:linea.x,
           y:linea.y,
-          entity:item.entity
+          entity:item.entity,
+          orden:orden++
         });
       });
     });
 
+    // Orden visual: de arriba hacia abajo;
+    // si están a la misma altura, de izquierda a derecha.
     elementos.sort((a,b)=>{
       const diferencia=b.y-a.y;
 
-      return Math.abs(diferencia)>0.000001
-        ? diferencia
-        : a.x-b.x;
+      if(Math.abs(diferencia)>1e-6){
+        return diferencia;
+      }
+
+      const diferenciaX=a.x-b.x;
+
+      if(Math.abs(diferenciaX)>1e-6){
+        return diferenciaX;
+      }
+
+      return a.orden-b.orden;
     });
 
     g.fusions=elementos.map(item=>item.raw);
