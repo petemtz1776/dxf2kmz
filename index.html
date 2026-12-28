@@ -2109,7 +2109,75 @@ function buildBoxFusionGroups(){
   };
 }
 
+function diagnosticarCapasFusiones(){
 
+  const boxLayers=selectedLayerValues('boxNameLayer');
+  const fusionLayers=selectedLayerValues('fusionLayer');
+
+  console.log('===== CAPAS SELECCIONADAS =====');
+  console.log('CAPAS CAJAS:',boxLayers);
+  console.log('CAPAS FUSIONES:',fusionLayers);
+
+  const conteo={};
+
+  entities.forEach((e,index)=>{
+    const tipo=String(e.type||'').toUpperCase();
+
+    if(tipo!=='TEXT'&&tipo!=='MTEXT')return;
+
+    const layer=e.layer||'0';
+
+    if(!conteo[layer]){
+      conteo[layer]={
+        layer,
+        TEXT:0,
+        MTEXT:0,
+        ejemplos:[]
+      };
+    }
+
+    conteo[layer][tipo]++;
+
+    if(conteo[layer].ejemplos.length<5){
+      conteo[layer].ejemplos.push({
+        index,
+        type:tipo,
+        text:e.text||e.string||e.contents||'',
+        startPoint:e.startPoint||null,
+        height:e.height??null,
+        rotation:e.rotation??null
+      });
+    }
+  });
+
+  console.log('===== RESUMEN DE CAPAS =====');
+  console.table(Object.values(conteo));
+
+  console.log('===== TEXTOS DE CAPAS SELECCIONADAS =====');
+
+  const seleccionadas=entities
+    .map((e,index)=>({e,index}))
+    .filter(({e})=>{
+      const layer=e.layer||'0';
+      return boxLayers.includes(layer)||fusionLayers.includes(layer);
+    })
+    .filter(({e})=>['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase()))
+    .map(({e,index})=>({
+      index,
+      layer:e.layer||'0',
+      type:e.type,
+      text:e.text||e.string||e.contents||'',
+      startPoint:e.startPoint||null,
+      position:e.position||null,
+      height:e.height??null,
+      rotation:e.rotation??null
+    }));
+
+  console.log('TOTAL SELECCIONADAS:',seleccionadas.length);
+  console.log(seleccionadas);
+
+  return seleccionadas;
+}
 
 /* ============================================================
    ETAPA 23 · EXPORTACIÓN KML / KMZ
