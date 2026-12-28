@@ -2009,6 +2009,26 @@ function diagnosticarTextosFusiones(){
   return resultado;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
 /* ============================================================
    ESTA FUNCION ES LA QUE ESTOY TRABAJANDO PARA LAS FUSIONES 
    ============================================================ */
@@ -2021,6 +2041,7 @@ function buildBoxFusionGroups(){
   }
 
   const allEntities = Array.isArray(entities) ? entities : [];
+  let pasoRatio = 1.6667;
 
   function getPoint(e){
     if(!e) return null;
@@ -2069,7 +2090,7 @@ function buildBoxFusionGroups(){
       e.lineSpaceFactor || 1
     );
     const factor = Number.isFinite(f) && f > 0.2 && f < 5 ? f : 1;
-    return height * 1.6667 * factor;
+    return height * pasoRatio * factor;
   }
 
   function startPoint(e, lines, height){
@@ -2176,6 +2197,35 @@ function buildBoxFusionGroups(){
     isTextEntity(e) && fusionLayers.includes(getLayer(e)) && getText(e)
   );
 
+  // Medir el paso entre renglones en este mapa, usando
+  // la columna de F1/F2 sueltos de las tablas.
+  {
+    const columnas = new Map();
+    for(const e of fusionEntities){
+      const t = getText(e).replace(/\s+/g,'').toUpperCase();
+      if(!/^F\d+$/.test(t)) continue;
+      const p = getPoint(e);
+      if(!p) continue;
+      const key = Number(p.x).toFixed(1);
+      if(!columnas.has(key)) columnas.set(key, []);
+      columnas.get(key).push({y:Number(p.y), h:getHeight(e)});
+    }
+    const ratios = [];
+    for(const col of columnas.values()){
+      col.sort((a,b) => b.y - a.y);
+      for(let i = 1; i < col.length; i++){
+        const d = col[i-1].y - col[i].y;
+        const h = col[i].h;
+        if(d > h * 0.8 && d < h * 2.5) ratios.push(d / h);
+      }
+    }
+    if(ratios.length >= 5){
+      ratios.sort((a,b) => a - b);
+      pasoRatio = ratios[Math.floor(ratios.length / 2)];
+    }
+    console.log('PASO MEDIDO:', pasoRatio, 'muestras:', ratios.length);
+  }
+
   const fusionIds = new Set();
   const tokens = [];
   const standaloneSuffixes = [];
@@ -2245,7 +2295,7 @@ function buildBoxFusionGroups(){
   // ninguna fusion trae ya sufijo. Si ya trae, ese
   // texto suelto es etiqueta y no se pega a nadie.
   for(const s of standaloneSuffixes){
-     const enRenglon = tokens.filter(t =>
+    const enRenglon = tokens.filter(t =>
       Math.abs(s.point.y - t.point.y) <= Math.max(t.height, s.height) * 0.85 &&
       Math.abs(s.point.x - t.point.x) <= Math.max(t.height, s.height) * 12
     );
@@ -2277,7 +2327,6 @@ function buildBoxFusionGroups(){
   const raiz = i => padre[i] === i ? i : (padre[i] = raiz(padre[i]));
   const unir = (a, b) => { padre[raiz(a)] = raiz(b); };
 
-  // Todo lo que viene en un mismo bloque MTEXT es una tabla
   const porFuente = new Map();
   tokens.forEach((t, i) => {
     if(!t.multiLine) return;
@@ -2285,7 +2334,6 @@ function buildBoxFusionGroups(){
     else porFuente.set(t.source, i);
   });
 
-  // Cercania entre textos sueltos, medida en alturas de texto
   const orden = tokens.map((_, i) => i)
     .sort((a, b) => tokens[b].point.y - tokens[a].point.y);
 
@@ -2338,7 +2386,6 @@ function buildBoxFusionGroups(){
     }
     if(best) return best;
 
-    // Respaldo: logica anterior sobre la parte de arriba de la tabla
     bestScore = Infinity;
     for(const g of groups){
       const dx = minX - g.point.x;
@@ -2420,11 +2467,34 @@ function buildBoxFusionGroups(){
 }
 
 
+
+
+  
+
 /* ============================================================
    ESTA FUNCION ES LA QUE ESTOY TRABAJANDO PARA LAS FUSIONES 
    ============================================================ */
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
 
 
   
