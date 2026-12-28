@@ -1985,7 +1985,6 @@ function buildBoxFusionGroups(){
 
   const associatedFusions=new Set();
 
-  // Mostrar cada entidad de fusión con su contenido original.
   fusionEntities.forEach(e=>{
     const point=entityPoints(e).find(validCADPoint);
     if(!point)return;
@@ -2008,6 +2007,8 @@ function buildBoxFusionGroups(){
     });
 
     if(best&&(maxDist===0||bestD<=maxDist)){
+      // UNA entidad TEXT o MTEXT = UN elemento.
+      // No separar renglones ni modificar su contenido.
       best._fusEnt.push({
         entity:e,
         raw:textOfEntity(e),
@@ -2019,11 +2020,12 @@ function buildBoxFusionGroups(){
     }
   });
 
-  // Conservar las entidades y textos sin agregar ni quitar etiquetas.
   groups.forEach(g=>{
+    // Orden visual por posición de la entidad.
     g._fusEnt.sort((a,b)=>b.y-a.y);
 
-    g.fusions=g._fusEnt.map(it=>it.raw);
+    // Cada entidad conserva su texto completo.
+    g.fusions=g._fusEnt.map(item=>item.raw);
 
     delete g._fusEnt;
   });
@@ -2035,6 +2037,7 @@ function buildBoxFusionGroups(){
     groups
   };
 }
+
 
 
 
