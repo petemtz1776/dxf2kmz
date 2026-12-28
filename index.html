@@ -2228,12 +2228,10 @@ function buildBoxFusionGroups(){
 
         tokens.push({
           text, height, source:e, box:currentBox,
-          // De que bloque viene y en que renglon de ese bloque.
-          // Esto manda sobre la Y calculada, que se desfasa
-          // porque el parser no trae el interlineado.
           blockY: start.y,
           lineIndex: i,
           multiLine: lines.length > 1,
+          width: text.length * charW,
           point:{
             x: rowX + dir.x * charW * m.index,
             y: rowY + dir.y * charW * m.index
@@ -2241,6 +2239,28 @@ function buildBoxFusionGroups(){
         });
       }
     });
+  }
+
+  // Sufijos sueltos: solo se pegan si en su renglon
+  // ninguna fusion trae ya sufijo. Si ya trae, ese
+  // texto suelto es etiqueta y no se pega a nadie.
+  for(const s of standaloneSuffixes){
+    const enRenglon = tokens.filter(t =>
+      Math.abs(s.point.y - t.point.y) <= Math.max(t.height, s.height) * 0.85 &&
+      s.point.x > t.point.x
+    );
+    if(enRenglon.some(t => /\)(F\d+|RESERVA|LIBRE)$/.test(t.text))) continue;
+
+    let best = null, bestScore = Infinity;
+    for(const t of enRenglon){
+      const dyAbs = Math.abs(s.point.y - t.point.y);
+      const score = dyAbs * 3 + (s.point.x - t.point.x) * 0.1;
+      if(score < bestScore){ bestScore = score; best = t; }
+    }
+    if(best){
+      best.text += s.suffix;
+      fusionIds.add(s.entity);
+    }
   }
 
   const groups = boxes.map(b => ({
@@ -2251,22 +2271,77 @@ function buildBoxFusionGroups(){
     typeof fusionMaxDistance === 'number' && Number.isFinite(fusionMaxDistance)
       ? fusionMaxDistance : 30;
 
-  function nearestGroup(point){
+  // --- Armar tablas: fusiones cercanas entre si ---
+  const padre = tokens.map((_, i) => i);
+  const raiz = i => padre[i] === i ? i : (padre[i] = raiz(padre[i]));
+  const unir = (a, b) => { padre[raiz(a)] = raiz(b); };
+
+  // Todo lo que viene en un mismo bloque MTEXT es una tabla
+  const porFuente = new Map();
+  tokens.forEach((t, i) => {
+    if(!t.multiLine) return;
+    if(porFuente.has(t.source)) unir(i, porFuente.get(t.source));
+    else porFuente.set(t.source, i);
+  });
+
+  // Cercania entre textos sueltos, medida en alturas de texto
+  const orden = tokens.map((_, i) => i)
+    .sort((a, b) => tokens[b].point.y - tokens[a].point.y);
+
+  for(let a = 0; a < orden.length; a++){
+    const t = tokens[orden[a]];
+    for(let b = a + 1; b < orden.length; b++){
+      const u = tokens[orden[b]];
+      const dy = t.point.y - u.point.y;
+      const h = Math.max(t.height, u.height);
+      if(dy > h * 2.2) break;
+
+      const mismoRenglon = dy <= h * 0.85;
+      const renglonSiguiente = dy > h * 0.85 && dy <= h * 2.2;
+      const gapX = Math.max(
+        u.point.x - (t.point.x + t.width),
+        t.point.x - (u.point.x + u.width),
+        0
+      );
+      const alineadosX = Math.abs(t.point.x - u.point.x) <= h * 6;
+
+      if(mismoRenglon && gapX <= h * 4) unir(orden[a], orden[b]);
+      else if(renglonSiguiente && alineadosX && gapX <= h * 8) unir(orden[a], orden[b]);
+    }
+  }
+
+  const tablas = new Map();
+  tokens.forEach((t, i) => {
+    const r = raiz(i);
+    if(!tablas.has(r)) tablas.set(r, []);
+    tablas.get(r).push(t);
+  });
+
+  // --- Asignar cada tabla completa a una caja ---
+  function grupoParaTabla(tabla){
+    const conCaja = tabla.find(t => t.box);
+    if(conCaja) return groups.find(g => g._box === conCaja.box) || null;
+
+    const topY = Math.max(...tabla.map(t => t.multiLine ? t.blockY : t.point.y));
+    const minX = Math.min(...tabla.map(t => t.point.x));
+    const h = Math.max(...tabla.map(t => t.height));
+
     let best = null, bestScore = Infinity;
     for(const g of groups){
-      const dx = point.x - g.point.x;
-      const dy = g.point.y - point.y;
-       if(dy < 0.1 || dy > 60) continue;
-       if(dx < -4 || dx > 10) continue;
-      const score = dy + Math.abs(dx) * 0.1;
+      const dx = minX - g.point.x;
+      const dy = g.point.y - topY;
+      if(dy < -h || dy > 60) continue;
+      if(dx < -h * 10 || dx > h * 16) continue;
+      const score = Math.max(dy, 0) + Math.abs(dx) * 0.1;
       if(score < bestScore){ bestScore = score; best = g; }
     }
     if(best) return best;
 
+    // Respaldo: logica anterior sobre la parte de arriba de la tabla
     bestScore = Infinity;
     for(const g of groups){
-      const dx = point.x - g.point.x;
-      const dy = g.point.y - point.y;
+      const dx = minX - g.point.x;
+      const dy = g.point.y - topY;
       const dist = Math.hypot(dx, dy);
       if(dist > maxDistance + Math.max(0, dy)) continue;
       const score = Math.abs(dx) * 2 +
@@ -2276,36 +2351,16 @@ function buildBoxFusionGroups(){
     return best;
   }
 
-  for(const s of standaloneSuffixes){
-    let best = null, bestScore = Infinity;
-    for(const t of tokens){
-      const dyAbs = Math.abs(s.point.y - t.point.y);
-      const tol = Math.max(t.height, s.height) * 0.85;
-      if(dyAbs > tol) continue;
-      if(s.point.x <= t.point.x) continue;
-      if(/(F\d+|RESERVA|LIBRE)$/.test(t.text) && t.text.includes(')')) continue;
-      const score = dyAbs * 3 + (s.point.x - t.point.x) * 0.1;
-      if(score < bestScore){ bestScore = score; best = t; }
-    }
-    if(best){
-      best.text += s.suffix;
-      fusionIds.add(s.entity);
-    }
-  }
-
-  for(const t of tokens){
-    const group = t.box
-      ? groups.find(g => g._box === t.box)
-      : nearestGroup(t.point);
+  for(const tabla of tablas.values()){
+    const group = grupoParaTabla(tabla);
     if(!group) continue;
-    group._tokens.push(t);
-    fusionIds.add(t.source);
+    for(const t of tabla){
+      group._tokens.push(t);
+      fusionIds.add(t.source);
+    }
   }
 
   for(const group of groups){
-    // Orden: primero el bloque que empieza mas arriba,
-    // adentro del bloque el orden de sus renglones,
-    // y los textos sueltos por su Y.
     const sorted = group._tokens.slice().sort((a,b) => {
       if(a.multiLine && b.multiLine && a.source !== b.source){
         return b.blockY - a.blockY;
@@ -2322,14 +2377,10 @@ function buildBoxFusionGroups(){
       let row = null;
 
       if(t.multiLine){
-        // Mismo bloque y mismo renglon: mismo renglon de salida.
-        // Otro bloque nunca se mete aqui, aunque la Y se encime.
         row = rows.find(r =>
           r.source === t.source && r.lineIndex === t.lineIndex
         );
       }else{
-        // Texto suelto: se junta con el renglon de su misma altura,
-        // pero no con renglones de un bloque MTEXT.
         row = rows.find(r =>
           !r.multiLine && Math.abs(r.y - t.point.y) <= tol
         );
@@ -2366,7 +2417,6 @@ function buildBoxFusionGroups(){
 
   return {enabled:true, boxIds, fusionIds, groups};
 }
-
 
 
 /* ============================================================
