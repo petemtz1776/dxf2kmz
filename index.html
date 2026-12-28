@@ -1073,7 +1073,7 @@ function formatBoxDescription(g){
 
 function drawCAD(){
   layerCAD.clearLayers();if(!entities.length)return;
-  const boxFusion = buildBoxFusionGroups();
+  const boxFusion = );
   const mode=document.getElementById('mode').value;
   if(mode==='local'&&(!manualTransform||cadControlPoints.length!==4||mapControlPoints.length!==4)){
     status('anchorStatus','Faltan los 4 puntos CAD y sus 4 ubicaciones en el mapa.','small');
@@ -1770,24 +1770,33 @@ function renderBoxFusionLayers(){
   };
   renderList(box,oldBox);renderList(fusion,oldFusion);
 }
-function textOfEntity(e){return cadTextToLines(e.text||e.string||e.contents||'').join('\n').trim();}
 
-// <-- CORREGIDO: esta funcion vieja ya NO se usa. La buena es ).
-// Si la dejas viva y alguien la llama, te va a dar otro resultado diferente al mapa y al KML.
-// Por eso ahora solo delega a la buena, para que NUNCA haya 2 resultados distintos.
+
+function textOfEntity(e){
+  return cadTextToLines(
+    e.text||e.string||e.contents||''
+  ).join('\n').trim();
+}
+
+// La agrupación oficial de cajas y fusiones es
+// buildBoxFusionGroups(). Todas las vistas y exportaciones
+// deben utilizar esa misma función.
+
 function buildFusionTables(){
-  const r = buildBoxFusionGroups();
+  const r=buildBoxFusionGroups();
 
   return (r.groups||[]).map(g=>({
-    nombre: g.name,
-    x: g.point?.x||0,
-    y: g.point?.y||0,
-    items: (g.fusions||[]).map(f=>({
-      izquierda: f,
-      derecha: ''
+    nombre:g.name,
+    x:g.point?.x||0,
+    y:g.point?.y||0,
+    items:(g.fusions||[]).map(f=>({
+      izquierda:f,
+      derecha:''
     }))
   }));
 }
+
+  
 /* ============================================================
    ETAPA 20 · METRAJE (DISTANCIAS)
    ============================================================ */
@@ -2020,6 +2029,15 @@ function buildBoxFusionGroups(){
 
     if(best&&(maxDist===0||bestD<=maxDist)){
       const tipo=String(e.type||'').toUpperCase();
+
+      if(tipo==='MTEXT'){
+        console.log('DIAGNOSTICO MTEXT:',e);
+      }
+
+      if(tipo==='TEXT'){
+        console.log('DIAGNOSTICO TEXT:',e);
+      }
+
       const lineas=cadTextToLines(
         e.text||e.string||e.contents||''
       );
@@ -2032,9 +2050,6 @@ function buildBoxFusionGroups(){
         Number(e.lineSpacingFactor)||1.2
       );
 
-      // TEXT: conserva la entidad completa.
-      // MTEXT: conserva el texto completo, pero usa la
-      // posición estimada de cada renglón para ordenarlo.
       best._fusEnt.push({
         entity:e,
         raw:textOfEntity(e),
@@ -2071,14 +2086,14 @@ function buildBoxFusionGroups(){
       });
     });
 
-    // Orden de arriba hacia abajo y de izquierda a derecha.
-    elementos.sort((a,b)=>
-      Math.abs(b.y-a.y)>0.000001
-        ? b.y-a.y
-        : a.x-b.x
-    );
+    elementos.sort((a,b)=>{
+      const diferencia=b.y-a.y;
 
-    // Mostrar los renglones en su orden visual original.
+      return Math.abs(diferencia)>0.000001
+        ? diferencia
+        : a.x-b.x;
+    });
+
     g.fusions=elementos.map(item=>item.raw);
 
     delete g._fusEnt;
@@ -2091,6 +2106,7 @@ function buildBoxFusionGroups(){
     groups
   };
 }
+
 
 
 
