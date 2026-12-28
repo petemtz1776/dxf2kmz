@@ -2009,6 +2009,106 @@ function diagnosticarTextosFusiones(){
   return resultado;
 }
 
+function buildBoxFusionGroups(){
+
+  const boxLayers=selectedLayerValues('boxNameLayer');
+  const fusionLayers=selectedLayerValues('fusionLayer');
+
+  if(!boxLayers.length||!fusionLayers.length||
+     !fusionLayers.some(n=>!boxLayers.includes(n))){
+    return {
+      enabled:false,
+      boxIds:new Set(),
+      fusionIds:new Set(),
+      groups:[]
+    };
+  }
+
+  const boxes=entities.filter(e=>
+    boxLayers.includes(e.layer||'0')&&
+    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
+    textOfEntity(e)
+  );
+
+  const fusionEntities=entities.filter(e=>
+    fusionLayers.includes(e.layer||'0')&&
+    !boxLayers.includes(e.layer||'0')&&
+    ['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase())&&
+    textOfEntity(e)
+  );
+
+  const maxDist=Math.max(
+    0,
+    Number(document.getElementById('fusionMaxDistance')?.value)||0
+  );
+
+  const groups=boxes.map(e=>({
+    entity:e,
+    name:textOfEntity(e),
+    fusions:[],
+    point:entityPoints(e).find(validCADPoint)
+  }));
+
+  const associatedFusions=new Set();
+
+  fusionEntities.forEach(e=>{
+    const point=entityPoints(e).find(validCADPoint);
+    if(!point)return;
+
+    let best=null;
+    let bestD=Infinity;
+
+    groups.forEach(g=>{
+      if(!g.point)return;
+
+      const d=Math.hypot(
+        point.x-g.point.x,
+        point.y-g.point.y
+      );
+
+      if(d<bestD){
+        bestD=d;
+        best=g;
+      }
+    });
+
+    if(!best||(maxDist!==0&&bestD>maxDist))return;
+
+    const lineas=cadTextToLines(
+      e.text||e.string||e.contents||''
+    );
+
+    if(!lineas.length)return;
+
+    lineas.forEach(linea=>{
+      best.fusions.push({
+        text:linea,
+        x:point.x,
+        y:point.y,
+        entity:e
+      });
+    });
+
+    associatedFusions.add(e);
+  });
+
+  groups.forEach(g=>{
+    g.fusions.sort((a,b)=>{
+      if(Math.abs(a.y-b.y)>1e-6)return b.y-a.y;
+      return a.x-b.x;
+    });
+
+    g.fusions=g.fusions.map(item=>item.text);
+  });
+
+  return {
+    enabled:true,
+    boxIds:new Set(boxes),
+    fusionIds:associatedFusions,
+    groups
+  };
+}
+
 
 
 /* ============================================================
@@ -2339,6 +2439,38 @@ document.addEventListener("DOMContentLoaded", async ()=>{
     if(res.loggedIn) showApp(res.username);
   }catch(e){}
 });
+
+function diagnosticarTextosFusiones(){
+
+  console.log('===== DIAGNOSTICO DXF =====');
+  console.log('Total de entidades:',entities.length);
+
+  const resultado=[];
+
+  entities.forEach((e,index)=>{
+    const tipo=String(e.type||'').toUpperCase();
+
+    if(tipo!=='TEXT'&&tipo!=='MTEXT')return;
+
+    resultado.push({
+      index:index,
+      type:tipo,
+      layer:e.layer||'0',
+      text:e.text||e.string||e.contents||'',
+      position:e.position||null,
+      startPoint:e.startPoint||null,
+      insert:e.insert||null,
+      height:e.height??null,
+      rotation:e.rotation??null,
+      lineSpacingFactor:e.lineSpacingFactor??null
+    });
+  });
+
+  console.log(JSON.stringify(resultado,null,2));
+  return resultado;
+}
+
+  
 </script>
 
 </body>
