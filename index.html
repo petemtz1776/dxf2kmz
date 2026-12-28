@@ -2245,14 +2245,14 @@ function buildBoxFusionGroups(){
   // ninguna fusion trae ya sufijo. Si ya trae, ese
   // texto suelto es etiqueta y no se pega a nadie.
   for(const s of standaloneSuffixes){
-    const enRenglon = tokens.filter(t =>
-      Math.abs(s.point.y - t.point.y) <= Math.max(t.height, s.height) * 0.85 &&
-      s.point.x > t.point.x
+       const enRenglon = tokens.filter(t =>
+      Math.abs(s.point.y - t.point.y) <= Math.max(t.height, s.height) * 0.85
     );
     if(enRenglon.some(t => /\)(F\d+|RESERVA|LIBRE)$/.test(t.text))) continue;
 
     let best = null, bestScore = Infinity;
     for(const t of enRenglon){
+      if(s.point.x <= t.point.x) continue;
       const dyAbs = Math.abs(s.point.y - t.point.y);
       const score = dyAbs * 3 + (s.point.x - t.point.x) * 0.1;
       if(score < bestScore){ bestScore = score; best = t; }
