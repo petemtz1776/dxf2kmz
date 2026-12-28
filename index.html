@@ -1452,12 +1452,12 @@ function drawCADPreview(){
       // <-- CORREGIDO 1: si es caja o fusion, NUNCA dibujar el texto suelto.
       // La caja ya se dibuja abajo como punto amarillo con su nombre.
       // Antes solo se ocultaba si boxFusion.enabled, por eso salia la mancha.
-      if(boxFusion.enabled&&(boxFusion.boxIds.has(e)||boxFusion.fusionIds.has(e)))return;
-      if(_isBoxOrFusionLayer(e.layer||'0'))return;
+      // Mostrar las entidades originales de cajas y fusiones.
+      // No ocultar ni modificar TEXT o MTEXT.
       // Tambien si el texto en si parece caja/fusion, ocultarlo aunque la capa no este seleccionada
       const _rawPreview = cadTextToLines(e.text||e.string||e.contents||'').join(' ');
-      if(/TIJH[0-9A-Z]+/i.test(_rawPreview))return;
-      if(/\([^)]+\)\([^)]+\)/.test(_rawPreview))return;
+      //if(/TIJH[0-9A-Z]+/i.test(_rawPreview))return;
+      // if(/\([^)]+\)\([^)]+\)/.test(_rawPreview))return;
 
       const [tx,ty]=xy(ps[0]),lines=cadTextToLines(e.text||e.string||e.contents||''),rot=-cadTextRotation(e)*Math.PI/180;
       cadCtx.fillStyle=entityColor(e);
