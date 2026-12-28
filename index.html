@@ -2009,8 +2009,10 @@ function diagnosticarTextosFusiones(){
   return resultado;
 }
 
-
-function buildBoxFusionGroups(){
+/* ============================================================
+   ESTA FUNCION ES LA QUE ESTOY TRABAJANDO PARA LAS FUSIONES 
+   ============================================================ */
+  function buildBoxFusionGroups(){
   const boxLayers = selectedLayerValues('boxNameLayer');
   const fusionLayers = selectedLayerValues('fusionLayer');
 
@@ -2067,12 +2069,11 @@ function buildBoxFusionGroups(){
     typeof fusionMaxDistance === 'number' && Number.isFinite(fusionMaxDistance)
       ? fusionMaxDistance : 30;
 
-  // La caja tiene que estar arriba y cerca en X, no nomas cerca en radio
   function nearestGroup(point, height){
     let best = null, bestScore = Infinity;
     for(const g of groups){
       const dx = Number(point.x) - Number(g.point.x);
-      const dy = Number(g.point.y) - Number(point.y); // positivo = fusion abajo de la caja
+      const dy = Number(g.point.y) - Number(point.y);
       if(dy < -height * 2) continue;
       if(Math.hypot(dx, dy) > maxDistance + Math.max(0, dy)) continue;
       const score = Math.abs(dx) * 2 + Math.max(0, dy) * 0.25;
@@ -2081,10 +2082,6 @@ function buildBoxFusionGroups(){
     return best;
   }
 
-  // ============================================================
-  // 1. DESARMAR TODO EN PIEZAS: (XX-XX), (XX-XX)F1,
-  //    (XX-XX)RESERVA, LIBRE. PEGADO O SEPARADO DA IGUAL.
-  // ============================================================
   const tokens = [];
   const standaloneSuffixes = [];
 
@@ -2102,7 +2099,7 @@ function buildBoxFusionGroups(){
       dx = 1; dy = 0;
     }
     const len = Math.hypot(dx,dy); dx /= len; dy /= len;
-    const nx = dy, ny = -dx; // hacia abajo
+    const nx = dy, ny = -dx;
 
     const lines = cadTextToLines(getText(e));
 
@@ -2113,7 +2110,6 @@ function buildBoxFusionGroups(){
       const rowX = Number(p.x) + nx * step * i;
       const rowY = Number(p.y) + ny * step * i;
 
-      // F1 / RESERVA sueltos en su propio texto: sufijo, no pieza
       const solo = line.replace(/\s+/g,'').toUpperCase();
       if(lines.length === 1 && /^(F\d+|RESERVA)$/.test(solo)){
         standaloneSuffixes.push({
@@ -2129,7 +2125,6 @@ function buildBoxFusionGroups(){
         const text = m[0].replace(/\s+/g,'').toUpperCase();
         if(!text) continue;
 
-        // RESERVA sola dentro de un texto mas grande: sufijo de la anterior
         if(text === 'RESERVA' && tokens.length &&
            tokens[tokens.length-1].source === e){
           tokens[tokens.length-1].text += text;
@@ -2149,10 +2144,6 @@ function buildBoxFusionGroups(){
     });
   }
 
-  // ============================================================
-  // 2. PEGAR F1 / RESERVA SUELTOS A LA PIEZA DE SU IZQUIERDA,
-  //    AUNQUE NO ESTEN PAREJITOS EN Y
-  // ============================================================
   for(const s of standaloneSuffixes){
     let best = null, bestScore = Infinity;
     for(const t of tokens){
@@ -2170,9 +2161,6 @@ function buildBoxFusionGroups(){
     }
   }
 
-  // ============================================================
-  // 3. CADA PIEZA A SU CAJA
-  // ============================================================
   for(const t of tokens){
     const group = nearestGroup(t.point, t.height);
     if(!group) continue;
@@ -2180,10 +2168,6 @@ function buildBoxFusionGroups(){
     fusionIds.add(t.source);
   }
 
-  // ============================================================
-  // 4. AGRUPAR POR RENGLON CON TOLERANCIA Y ORDENAR
-  //    ARRIBA-ABAJO, IZQUIERDA-DERECHA
-  // ============================================================
   for(const group of groups){
     const sorted = group._tokens.slice()
       .sort((a,b) => b.point.y - a.point.y);
@@ -2203,7 +2187,7 @@ function buildBoxFusionGroups(){
     group.fusions = [];
     for(const row of rows){
       row.items.sort((a,b) => a.point.x - b.point.x);
-      for(const t of row.items) group.fusions.push(t.text);
+      group.fusions.push(row.items.map(t => t.text).join(' '));
     }
 
     delete group._tokens;
@@ -2214,77 +2198,15 @@ function buildBoxFusionGroups(){
 
 
 
+
+/* ============================================================
+   ESTA FUNCION ES LA QUE ESTOY TRABAJANDO PARA LAS FUSIONES 
+   ============================================================ */
+
+
+
+
   
-function diagnosticarCapasFusiones(){
-
-  const boxLayers=selectedLayerValues('boxNameLayer');
-  const fusionLayers=selectedLayerValues('fusionLayer');
-
-  console.log('===== CAPAS SELECCIONADAS =====');
-  console.log('CAPAS CAJAS:',boxLayers);
-  console.log('CAPAS FUSIONES:',fusionLayers);
-
-  const conteo={};
-
-  entities.forEach((e,index)=>{
-    const tipo=String(e.type||'').toUpperCase();
-
-    if(tipo!=='TEXT'&&tipo!=='MTEXT')return;
-
-    const layer=e.layer||'0';
-
-    if(!conteo[layer]){
-      conteo[layer]={
-        layer,
-        TEXT:0,
-        MTEXT:0,
-        ejemplos:[]
-      };
-    }
-
-    conteo[layer][tipo]++;
-
-    if(conteo[layer].ejemplos.length<5){
-      conteo[layer].ejemplos.push({
-        index,
-        type:tipo,
-        text:e.text||e.string||e.contents||'',
-        startPoint:e.startPoint||null,
-        height:e.height??null,
-        rotation:e.rotation??null
-      });
-    }
-  });
-
-  console.log('===== RESUMEN DE CAPAS =====');
-  console.table(Object.values(conteo));
-
-  console.log('===== TEXTOS DE CAPAS SELECCIONADAS =====');
-
-  const seleccionadas=entities
-    .map((e,index)=>({e,index}))
-    .filter(({e})=>{
-      const layer=e.layer||'0';
-      return boxLayers.includes(layer)||fusionLayers.includes(layer);
-    })
-    .filter(({e})=>['TEXT','MTEXT'].includes(String(e.type||'').toUpperCase()))
-    .map(({e,index})=>({
-      index,
-      layer:e.layer||'0',
-      type:e.type,
-      text:e.text||e.string||e.contents||'',
-      startPoint:e.startPoint||null,
-      position:e.position||null,
-      height:e.height??null,
-      rotation:e.rotation??null
-    }));
-
-  console.log('TOTAL SELECCIONADAS:',seleccionadas.length);
-  console.log(seleccionadas);
-
-  return seleccionadas;
-}
-
 /* ============================================================
    ETAPA 23 · EXPORTACIÓN KML / KMZ
    ============================================================ */
