@@ -2127,11 +2127,11 @@ function buildBoxFusionGroups(){
   }
 
   // ============================================================
-  // 1. SEPARAR LOS MTEXT MULTILÍNEA DE LOS MTEXT QUE SOLO DICEN F1
+  // 1. SEPARAR MTEXT MULTILÍNEA DE LOS SUFIJOS F1, F2, F3...
   // ============================================================
 
   const multilineEntities=[];
-  const standaloneF1=[];
+  const standaloneSuffixes=[];
 
   for(const e of fusionEntities){
     const lines=cadTextToLines(getText(e))
@@ -2140,12 +2140,16 @@ function buildBoxFusionGroups(){
 
     if(!lines.length) continue;
 
+    const singleText=lines.join('').replace(/\s+/g,'').toUpperCase();
+
     if(
-      e.type==='MTEXT' &&
       lines.length===1 &&
-      /^F1$/i.test(lines[0].replace(/\s+/g,''))
+      /^F\d+$/.test(singleText)
     ){
-      standaloneF1.push(e);
+      standaloneSuffixes.push({
+        entity:e,
+        suffix:singleText
+      });
       continue;
     }
 
@@ -2171,9 +2175,6 @@ function buildBoxFusionGroups(){
     fusionIds.add(e);
 
     const height=getHeight(e);
-
-    // En este plano los renglones tienen separación de 1.4
-    // veces la altura del texto: 0.8 x 1.4 = 1.12.
     const step=height*1.4;
 
     let direction=e.directionVector || {x:1,y:0};
@@ -2214,11 +2215,13 @@ function buildBoxFusionGroups(){
   }
 
   // ============================================================
-  // 3. PEGAR LOS MTEXT F1 AL FINAL DEL RENGLÓN CORRESPONDIENTE
+  // 3. PEGAR F1, F2, F3, F4... AL RENGLÓN CORRESPONDIENTE
   // ============================================================
 
-  for(const f1 of standaloneF1){
-    const p=getPoint(f1);
+  for(const item of standaloneSuffixes){
+    const e=item.entity;
+    const p=getPoint(e);
+
     if(!p) continue;
 
     const group=nearestGroup(p);
@@ -2232,7 +2235,6 @@ function buildBoxFusionGroups(){
         Number(p.y)-Number(record.point.y)
       );
 
-      // Tolerancia para pequeñas diferencias de coordenadas.
       const tolerance=Math.max(
         0.15,
         Math.min(record.height*0.35,0.28)
@@ -2240,7 +2242,7 @@ function buildBoxFusionGroups(){
 
       if(verticalDistance>tolerance) continue;
 
-      // El MTEXT F1 debe encontrarse a la derecha del renglón.
+      // El sufijo debe estar a la derecha del renglón.
       if(Number(p.x)<=Number(record.point.x)) continue;
 
       if(verticalDistance<bestVerticalDistance){
@@ -2250,10 +2252,8 @@ function buildBoxFusionGroups(){
     }
 
     if(bestRecord){
-      // Se agrega al texto, no se crea otro renglón.
-      bestRecord.text += 'F1';
-
-      fusionIds.add(f1);
+      bestRecord.text += item.suffix;
+      fusionIds.add(e);
     }
   }
 
