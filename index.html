@@ -2042,6 +2042,7 @@ function buildBoxFusionGroups(){
 
   const allEntities = Array.isArray(entities) ? entities : [];
   let pasoRatio = 1.6667;
+  let pasoAbs = 0;
 
   function getPoint(e){
     if(!e) return null;
@@ -2211,19 +2212,22 @@ function buildBoxFusionGroups(){
       columnas.get(key).push({y:Number(p.y), h:getHeight(e)});
     }
     const ratios = [];
+    const diffs = [];
     for(const col of columnas.values()){
       col.sort((a,b) => b.y - a.y);
       for(let i = 1; i < col.length; i++){
         const d = col[i-1].y - col[i].y;
         const h = col[i].h;
-        if(d > h * 0.8 && d < h * 2.5) ratios.push(d / h);
+        if(d > h * 0.8 && d < h * 2.5){ ratios.push(d / h); diffs.push(d); }
       }
     }
     if(ratios.length >= 5){
       ratios.sort((a,b) => a - b);
       pasoRatio = ratios[Math.floor(ratios.length / 2)];
+      diffs.sort((a,b) => a - b);
+      pasoAbs = diffs[Math.floor(diffs.length / 2)];
     }
-    console.log('PASO MEDIDO:', pasoRatio, 'muestras:', ratios.length);
+    console.log('PASO MEDIDO:', pasoRatio, 'pasoAbs:', pasoAbs, 'muestras:', ratios.length);
   }
 
   const fusionIds = new Set();
@@ -2231,7 +2235,11 @@ function buildBoxFusionGroups(){
   const standaloneSuffixes = [];
 
   for(const e of fusionEntities){
-    const height = getHeight(e);
+    let height = getHeight(e);
+    if(pasoAbs > 0){
+      const efectiva = pasoAbs / pasoRatio;
+      if(height < efectiva / 2 || height > efectiva * 2) height = efectiva;
+    }
     const step = lineStep(e, height);
     const charW = height * 0.62;
     const dir = directionOf(e);
@@ -2465,7 +2473,6 @@ function buildBoxFusionGroups(){
 
   return {enabled:true, boxIds, fusionIds, groups};
 }
-
 
 
 
